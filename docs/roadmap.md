@@ -411,7 +411,8 @@ dependencies {
 #### 4.1 Database Strategy (REVISED)
 - [x] JPA `ddl-auto: update` for rapid iteration (current approach)
 - [x] `essential-postgres-features.sql` for PostgreSQL-specific features
-- [ ] Production deployment scripts with backup/restore procedures
+- [x] Backup/restore scripts with round-trip verification: `scripts/db/`, [guide](reference/backup-restore.md)
+- [ ] Production deployment scripts (beyond backup/restore)
 - [ ] **Status**: Current approach works well for RAD; revisit if needed for multi-environment deployments
 
 #### 4.2 Advanced Search UI ✅ COMPLETE (100%)

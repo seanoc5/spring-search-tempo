@@ -383,6 +383,8 @@ PGPASSWORD=password psql -h minti9 -U tempo -d tempo -f docs/sql/essential-postg
 - Materialized views (`search_stats`)
 - CHECK constraints for enums
 
+**Restoring a backup** (`scripts/db/restore.sh`): a dump already contains the schema, FTS columns, indexes and Flyway history. Do NOT run `reset-database.sh` or `essential-postgres-features.sql` afterwards; run `scripts/db/verify-restore.sh`. [Backup/Restore Guide →](docs/reference/backup-restore.md)
+
 **Legacy migrations**: Archived in `docs/sql/archive/` for reference. Tag `pre-sql-consolidation` marks the last state using incremental migrations.
 
 ### Batch Jobs
