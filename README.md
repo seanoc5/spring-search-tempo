@@ -289,33 +289,39 @@ powershell -ExecutionPolicy Bypass -File .\scripts\windows\build-jpackage.ps1 `
 - [x] SKIP folder optimization (children not enumerated)
 - [x] Overlapping crawl detection
 
-### ✅ Phase 2: NLP & Multi-Source (80% Complete)
+### ✅ Phase 2: NLP & Multi-Source (Complete)
 
 - [x] Stanford CoreNLP integration
 - [x] Named entity recognition (NER)
 - [x] Part-of-speech tagging with lemmatization
-- [x] Sentiment analysis
+- [x] Sentiment analysis and dependency parsing
 - [x] NLP auto-trigger after crawl
-- [x] Email crawling infrastructure (IMAP)
-- [x] Firefox bookmark/history integration
-- [ ] NLP results in search UI
-- [ ] Email crawl orchestration
+- [x] NLP results in search UI (sentiment filter, entity facets)
+- [x] Email crawling (IMAP, per-account scheduling, orchestrator integration)
+- [x] Firefox bookmark/history integration (Chrome/Edge not yet)
 
-### 🔮 Phase 3: Semantic Search (Future)
+### ✅ Phase 2.5: Remote Crawling (Complete)
 
-- [ ] Vector embeddings (pgvector)
-- [ ] Semantic similarity search
-- [ ] Hybrid keyword + semantic search
-- [ ] Document summarization
-- [ ] Query understanding
+- [x] Remote crawler CLI (Windows/Linux) with server-driven classification
+- [x] Remote-crawl API (bootstrap, sessions, task queue)
 
-### 🔮 Phase 4: Real-Time & Scale (Future)
+### ✅ Phase 3: Semantic Search (Complete)
 
-- [ ] File system event watching (inotify/FSEvents)
-- [ ] Real-time index updates
-- [ ] Background/idle-time processing
-- [ ] Index compression for older content
-- [ ] Distributed crawling
+- [x] Vector embeddings (pgvector, Ollama `mxbai-embed-large`)
+- [x] Semantic similarity search
+- [x] Hybrid keyword + semantic search (RRF)
+- [ ] Document summarization (unscheduled)
+- [ ] Query understanding (unscheduled)
+
+### 🚧 Phase 4: Production Hardening (In Progress)
+
+- [x] Advanced search UI (autocomplete, filters, facets)
+- [x] Prometheus metrics and Grafana dashboard
+- [ ] User management / RBAC
+- [ ] Scalability (pool tuning, caching, async queues)
+- [ ] Log aggregation, production deployment/backup scripts
+- [ ] Cloud storage connectors (S3, Drive, Dropbox)
+- [ ] File system event watching and real-time index updates
 
 ## Documentation
 

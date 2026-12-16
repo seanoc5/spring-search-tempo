@@ -26,7 +26,7 @@ This document outlines the development roadmap for Spring Search Tempo, a full-t
 ## Current Status (v0.3.0)
 
 **Version**: 0.3.0 - "Semantic Search + Hybrid Ranking"
-**Last Updated**: 2026-03-15
+**Last Updated**: 2026-12-16
 **Active Phase**: Phase 4 - Advanced Features & Production Hardening
 
 ### Phase 1 - Core Foundation ✅ COMPLETE (100%)
@@ -87,7 +87,7 @@ Phase 1 foundation is complete. All success criteria met:
 - [x] Configurable crawl patterns
 - [x] Incremental crawl working
 
-**Next**: Complete Phase 2 integration work (auto-triggering, search integration, UI)
+**Next**: Phases 2, 2.5 and 3 have since shipped; see Phase 4 below for what remains.
 
 ---
 
@@ -175,7 +175,7 @@ Phase 1 foundation is complete. All success criteria met:
 
 ---
 
-## Phase 2: Advanced NLP Integration (IN PROGRESS - 90%)
+## Phase 2: Advanced NLP Integration ✅ COMPLETE (100%)
 
 **Goal**: Add linguistic analysis capabilities using Stanford CoreNLP for richer search and understanding.
 
@@ -226,11 +226,11 @@ Phase 1 foundation is complete. All success criteria met:
 - [x] Integration with CrawlOrchestrator (DailyEmailScheduler + EmailAutoTriggerListener)
 - **Completed**: 2026-03-15
 
-#### 2.7 Browser Data Integration (DEFERRED)
-- [ ] Firefox bookmark indexing
-- [ ] Firefox history indexing
+#### 2.7 Browser Data Integration (Firefox DONE; Chrome/Edge not started)
+- [x] Firefox bookmark indexing (`FirefoxPlacesService`, `FirefoxProfileService`)
+- [x] Firefox history indexing
 - [ ] Chrome/Edge support
-- **Status**: Deferred to Phase 2.5 or Phase 3
+- **Status**: Firefox shipped; Chrome/Edge unscheduled
 
 ### Remaining Tasks for Phase 2 Completion
 
@@ -400,7 +400,7 @@ dependencies {
 
 ---
 
-## Phase 4: Advanced Features & Production Hardening (Future - Q3 2025)
+## Phase 4: Advanced Features & Production Hardening (IN PROGRESS)
 
 **Goal**: Production-ready deployment with advanced features, monitoring, and scalability improvements.
 
@@ -409,11 +409,11 @@ dependencies {
 ### Planned Features
 
 #### 4.1 Database Strategy (REVISED)
-- [x] JPA `ddl-auto: update` for rapid iteration (current approach)
+- [x] Flyway enabled (`db/migration`, ADR-004); new intentional schema changes are migrations
+- [x] `ddl-auto: update` kept only in the `dev` profile (base default is `validate`)
 - [x] `essential-postgres-features.sql` for PostgreSQL-specific features
 - [x] Backup/restore scripts with round-trip verification: `scripts/db/`, [guide](reference/backup-restore.md)
 - [ ] Production deployment scripts (beyond backup/restore)
-- [ ] **Status**: Current approach works well for RAD; revisit if needed for multi-environment deployments
 
 #### 4.2 Advanced Search UI ✅ COMPLETE (100%)
 - [x] Search suggestions/autocomplete (pg_trgm trigram similarity)
@@ -448,10 +448,9 @@ dependencies {
 - [ ] **Effort**: 6 days
 
 #### 4.6 Email Indexing
-- [ ] IMAP/POP3 email import
-- [ ] Email parsing (sender, recipients, attachments)
-- [ ] Thread reconstruction
-- [ ] **Effort**: 5 days
+- [x] IMAP email import (delivered in Phase 2.6; per-account scheduling per ADR-004)
+- [x] Email parsing (sender, recipients, body)
+- [ ] POP3 import, attachments, thread reconstruction
 
 #### 4.7 Cloud Storage Integration
 - [ ] AWS S3 connector
@@ -461,7 +460,7 @@ dependencies {
 
 ### Success Criteria
 
-- [ ] Zero-downtime deployments with Flyway migrations
+- [ ] Zero-downtime deployments with Flyway migrations (Flyway itself is enabled)
 - [ ] Search UI scores >4/5 in usability testing
 - [ ] RBAC prevents unauthorized access
 - [ ] Metrics tracked for all critical paths
@@ -585,7 +584,7 @@ dependencies {
 - **Target**: 2025-11-15
 
 #### v0.2.0 - "Intelligence" (2026-01-15)
-- **Features**: NLP integration, browser data, advanced search
+- **Features**: NLP integration, browser data (Firefox), advanced search
 - **Status**: Phase 2 complete
 - **Target**: 2026-01-15
 

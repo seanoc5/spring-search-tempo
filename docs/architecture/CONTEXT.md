@@ -186,13 +186,12 @@ before relitigating.
 
 The research notes in `research/legacy-smells.md` propose **Flyway
 migrations from `V1` onward** as a CI-gateable guardrail. This repo
-deliberately uses `spring.jpa.hibernate.ddl-auto: update` plus
-`docs/sql/essential-postgres-features.sql` for PostgreSQL-specific
-features (FTS, pgvector, materialised views) during rapid development
-(see CLAUDE.md "Database"). The schema-migration question is therefore
-**still open** here, not closed by adopting Flyway — a future ADR
-should either ratify the current approach for the project's phase or
-introduce Flyway with a migration plan.
+adopted Flyway in [ADR-004](decisions/004-per-account-email-scheduling.md):
+it is enabled in `application.yml` with `baseline-on-migrate`, new
+intentional schema changes land as `V*.sql` migrations, and `ddl-auto: update`
+survives only in the `dev` profile (base default is `validate`).
+`docs/sql/essential-postgres-features.sql` still carries the PostgreSQL-
+specific features (FTS, pgvector, materialised views).
 
 ## References
 
