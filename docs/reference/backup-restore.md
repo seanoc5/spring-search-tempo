@@ -5,7 +5,7 @@ Scripts live in `scripts/db/`. They use `pg_dump -Fc` / `pg_restore`, need no su
 | Script | Does |
 |---|---|
 | `backup.sh [--out-dir DIR] [--keep N]` | Writes `<db>-<UTC timestamp>.dump` plus a `.counts` sidecar (key-table row counts). `--keep N` deletes all but the N newest dumps of this database in the directory. Default directory: `$BACKUP_DIR` or `./backups/db` (git-ignored). |
-| `restore.sh [--yes] [--force] [--create] <dump>` | Restores into `$PGDATABASE`. Asks you to type the database name unless `--yes`; refuses without a terminal and without `--yes`. Refuses a non-empty database unless `--force`. `--create` makes the database (after confirmation). |
+| `restore.sh [--yes] [--force] [--create] [--database NAME] <dump>` | Restores into `$PGDATABASE` (or `--database NAME`). Asks you to type the database name unless `--yes`; refuses without a terminal and without `--yes`. Refuses a non-empty database unless `--force`; `--force` also requires an explicitly named target (`PGDATABASE` set, or `--database NAME`), so `--yes --force` can never overwrite the default live `tempo` database. `--create` makes the database (after confirmation). |
 | `verify-restore.sh [--source-counts FILE]` | Row counts (`fs_file`, `fs_folder`, `content_chunks`, `email_message`), generated-FTS-column check, one FTS query, `search_stats` refresh, valid HNSW index, one vector K-NN query. Exit 1 on any failure. |
 
 Table names are the real JPA names, not `fsobject`/`content_chunk`: `FSObject` is a mapped superclass, so there is no `fsobject` table.
@@ -22,7 +22,7 @@ scripts/db/restore.sh --create backups/db/tempo-20261216T120000Z.dump
 scripts/db/verify-restore.sh --source-counts backups/db/tempo-20261216T120000Z.dump.counts
 ```
 
-Exit codes of `restore.sh`: 2 database missing, 3 refused (non-empty, no `--force`), 4 confirmation failed, 5 `pg_restore` failed (one transaction, so nothing was applied, and a database that `--create` made is dropped again).
+Exit codes of `restore.sh`: 2 database missing, 3 refused (non-empty, no `--force`), 4 confirmation failed, 5 `pg_restore` failed (one transaction, so nothing was applied, and a database that `--create` made is dropped again), 6 `--force` without an explicit target database (checked before any connection). `scripts/db/test-restore-guard.sh` demonstrates the refusal and needs no database.
 
 ### Restoring as the (non-superuser) application role
 
