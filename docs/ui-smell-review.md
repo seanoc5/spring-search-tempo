@@ -18,7 +18,7 @@ The measured gap, in numbers:
 | Bootstrap colour utilities (`bg-*`, `text-*`, `border-*` in the Bootstrap palette) | 1,246 | literal colours |
 | Inline `style="..."` | 179 | |
 | Inline `onclick=` | 63 | |
-| Hand-rolled keyboard handlers | 9 sites in 5 templates | section 3.4 |
+| Hand-rolled keyboard handlers | 11 sites in 6 templates | section 3.4 |
 | Hand-rolled pagers (`ul.pagination`) | 7 sites in 4 templates (incl. the shared `fragments/utils`) | section 3.7 |
 | Shared pager calls | 19 in 16 templates | |
 | Templates fed JPA entities by controllers | 9 templates, 5 controllers | section 3.5 |
@@ -33,7 +33,7 @@ Reconciliation: `git ls-files 'src/main/resources/templates/**' | wc -l` = **113
 
 Column legend. Counts are `grep -c` line counts of the pattern in the template, so a line with two cards counts once; treat them as relative size, not exact component counts.
 `card` = `class="card` · `tbl` = `<table` · `btn` = `btn btn-` · `badge` = `badge` · `form` = `<form` · `icon` = `bi bi-` (Bootstrap Icons) · `hx req` = `hx-get/post/put/delete/patch` · `poll` = `hx-trigger` containing `every` (polling).
-Smell flags: **S** inline script, **C** confirm, **K** key handler, **T** `title=` (count), **Y** inline `style=` (count), **Pu** shared pager call, **Ph** hand-rolled pager, **O** sort-link or sort-header sites (count), **E** controller passes JPA entities to this template. A number after a flag is its count.
+Smell flags: **S** inline script, **C** confirm, **K** key handler, **T** `title=` (count), **Y** inline `style=` (count), **Pu** shared pager call, **Ph** hand-rolled pager, **O** sort-link or sort-header sites (count), **A** relative-time ("3 hours ago") text (count), **E** controller passes JPA entities to this template. A number after a flag is its count.
 
 ### 2.1 Totals by page type
 
@@ -258,10 +258,10 @@ Policy (UI-FRS-03): no `hx-confirm`. Use soft delete plus Undo toast, or the sha
 
 Most are deletes (candidates for soft delete + Undo). Job stop/kill and host actions in `batch/*` and `host/*` are the real destructive cases that need the shared dialog.
 
-### 3.4 Ad-hoc key handlers (9 sites)
+### 3.4 Ad-hoc key handlers (11 sites in 6 templates)
 
 Policy (UI-KEY-01): register shortcuts in the lib's `keymap.js`; no raw `keydown`.
-`crawlConfig/fragments/inlineEdit.html` 36, 70, 117, 155, 201 (inline-edit fields: Enter/Esc) · `search/results.html:681` · `home/fragments/activityTable.html:32` · `home/fragments/crawlConfigsTable.html:42` · `batch/list.html:430`. Also `static/js/app.js` carries its own `ToastManager` and `GlobalLoadingOverlay`, which the lib's toast replaces.
+`crawlConfig/list.html:102, 224` (search-as-you-type `keyup` trigger and a script that fires it; the lib's table-search replaces both) · `crawlConfig/fragments/inlineEdit.html` 36, 70, 117, 155, 201 (inline-edit fields: Enter/Esc) · `search/results.html:681` · `home/fragments/activityTable.html:32` · `home/fragments/crawlConfigsTable.html:42` · `batch/list.html:430`. Also `static/js/app.js` carries its own `ToastManager` and `GlobalLoadingOverlay`, which the lib's toast replaces.
 
 ### 3.5 Entities passed straight to templates (9 templates, 5 controllers)
 
@@ -368,7 +368,7 @@ Tailwind 4 normally includes a CSS reset (preflight) that would restyle every Bo
 | Status badges (465 lines) | state pill (`<button aria-pressed>`) for two-state values, `badge-ok/warn/bad` tokens for status | 71 templates |
 | Sidebar nav in `layout.html:96-270` | `oconeco/frame` plus the NavRegistry and Ctrl-K palette | carve A5 |
 | Theme/sidebar state in `localStorage` | `PanelState` and `user_settings` (server-side) with `PanelStatesAdvice` | carves A3 and A5 |
-| Ad-hoc `keydown` (9 sites) | `keymap.js` registrations | carves per page |
+| Ad-hoc `keydown` (11 sites) | `keymap.js` registrations | carves per page |
 | Search hits as `list-group` | `oconeco/table` page with an engine chip (Keyword/Semantic) and side-by-side compare | the 5 search pages (P14) |
 | `title=` (213 lines) | `oconeco/hover-card` | everywhere; mechanical |
 
@@ -406,8 +406,8 @@ Counts are templates and template lines from the inventory (they sum to 113 with
 | **P6** | `emailAccount`, `emailFolder` | 8 / 1,185 | Includes htmx-polled sync fragments (`syncStatus`, `syncEstimate`) |
 | **P7** | `emailMessage`, `emailTag` | 8 / 922 | Dead `scripts` slot in `emailTag/add` and `edit` |
 | **P8** | `emailMirror`, `oneDriveAccount` | 10 / 1,289 | Progress fragments and polling |
-| **P9** | `crawlConfig` list, files, folders, jobRuns and fragments | 8 / 1,618 | Hand-rolled pager and 11 `title=` in `configTable`; 4 inline scripts (list, files, folders, inline edit) |
-| **P10** | `crawlConfig` view, wizard, inline edit and the rest | 5 / 1,407 | Five key handlers in `inlineEdit`; 3 confirms in `view` |
+| **P9** | `crawlConfig` list, files, folders, jobRuns and fragments | 8 / 1,618 | Hand-rolled pager and 11 `title=` in `configTable`; 4 inline scripts (list, files, folders, inline edit); five key handlers in `fragments/inlineEdit` |
+| **P10** | `crawlConfig` view, wizard and the rest (not the list pages or fragments, which are P9) | 5 / 1,407 | 3 confirms in `view` |
 | **P11** | `crawlReview`, `host` | 6 / 1,205 | Confirms in `host`; `crawlReview` upload launcher |
 | **P12** | `discovery` | 4 / 1,812 | `classify.html` has a 338-line inline script: needs its own module in `static/js` |
 | **P13** | `batch` | 5 / 1,408 | 12 confirms, polling fragments, a card grid (`jobTypes`) to convert |
