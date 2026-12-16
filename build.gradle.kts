@@ -88,6 +88,11 @@ dependencies {
     implementation("org.apache.tika:tika-core:2.9.1")
     implementation("org.apache.tika:tika-parsers-standard-package:2.9.1")
     implementation("org.apache.poi:poi-ooxml:5.4.1")
+    // PDFBox for the PDF smart-diff strategy (issue #167). Tika 2.9.1's pdf-parser-module already
+    // brings pdfbox 2.0.29 at runtime only; declaring it here gives compile access. Keep this
+    // version equal to Tika's (check `./gradlew dependencies --configuration runtimeClasspath | grep pdfbox`)
+    // so a second, conflicting PDFBox never lands on the classpath.
+    implementation("org.apache.pdfbox:pdfbox:2.0.29")
 
     // java-diff-utils for line/paragraph-level diffs in the smart-diff feature (issue #144).
     // ~200 KB jar with no transitive dependencies. Apache 2.0.
