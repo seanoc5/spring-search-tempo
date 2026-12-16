@@ -412,7 +412,8 @@ dependencies {
 - [x] Flyway enabled (`db/migration`, ADR-004); new intentional schema changes are migrations
 - [x] `ddl-auto: update` kept only in the `dev` profile (base default is `validate`)
 - [x] `essential-postgres-features.sql` for PostgreSQL-specific features
-- [ ] Production deployment scripts with backup/restore procedures
+- [x] Backup/restore scripts with round-trip verification: `scripts/db/`, [guide](reference/backup-restore.md)
+- [ ] Production deployment scripts (beyond backup/restore)
 
 #### 4.2 Advanced Search UI ✅ COMPLETE (100%)
 - [x] Search suggestions/autocomplete (pg_trgm trigram similarity)
