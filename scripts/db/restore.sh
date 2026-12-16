@@ -23,7 +23,8 @@
 # After a restore do NOT run reset-database.sh (it DROPS the database) and do
 # NOT run essential-postgres-features.sql (it drops/recreates search_stats and
 # the HNSW index). Just run verify-restore.sh, then start the app; JPA
-# ddl-auto: update finds the schema present and only adds anything missing.
+# ddl-auto: update (dev profile) only adds what is missing and the default
+# profile's ddl-auto: validate only checks; Flyway resumes from the restored history.
 # See docs/reference/backup-restore.md.
 #
 # The restore runs in one transaction and stops at the first error, so a failed
@@ -37,6 +38,17 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
+
+CREATED_DB=false
+TOC=""
+cleanup() {
+    local rc=$?
+    [[ -z "$TOC" ]] || rm -f "$TOC" "$TOC.full" "$TOC.next"
+    if [[ "$CREATED_DB" == true && $rc -ne 0 ]]; then
+        dropdb --if-exists "$PGDATABASE" && log "Dropped the database this run created (${PGDATABASE})."
+    fi
+}
+trap cleanup EXIT
 
 ASSUME_YES=false
 FORCE=false
@@ -101,16 +113,15 @@ fi
 if [[ "$NEED_CREATE" == true ]]; then
     log "Creating database ${PGDATABASE}."
     createdb "$PGDATABASE"
+    CREATED_DB=true
 fi
 
 # --- restore ------------------------------------------------------------------
 # Skip the CREATE/DROP/COMMENT entries of extensions the target already has
 # (pre-installed by an admin): a non-owner role is not allowed to touch them.
 TOC="$(mktemp)"
-trap 'rm -f "$TOC"' EXIT
 pg_restore --list "$DUMP" >"$TOC.full"
 cp "$TOC.full" "$TOC"
-trap 'rm -f "$TOC" "$TOC.full"' EXIT
 while IFS= read -r ext; do
     [[ -n "$ext" ]] || continue
     grep -v -E "^[0-9]+; [0-9]+ [0-9]+ (EXTENSION - ${ext}|COMMENT - EXTENSION ${ext})[[:space:]]*\$" "$TOC" >"$TOC.next" || true
@@ -120,9 +131,6 @@ done < <(q -c "SELECT extname FROM pg_extension")
 
 if ! pg_restore --use-list="$TOC" --dbname="$PGDATABASE" --no-owner --no-acl \
     --single-transaction --exit-on-error "${CLEAN_ARGS[@]}" "$DUMP"; then
-    if [[ "$NEED_CREATE" == true ]]; then
-        dropdb --if-exists "$PGDATABASE" && log "Dropped the database this run created (${PGDATABASE})."
-    fi
     die "pg_restore failed; the restore was one transaction, so nothing was applied. If the error is 'Must be superuser to create this extension', have an admin run CREATE EXTENSION vector; and CREATE EXTENSION pg_trgm; in ${PGDATABASE} first (see docs/reference/backup-restore.md)." 5
 fi
 

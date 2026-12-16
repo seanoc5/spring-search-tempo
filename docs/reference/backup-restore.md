@@ -43,7 +43,7 @@ A dump is a complete database: tables, the `GENERATED ALWAYS` tsvector `fts_vect
 - **Do not run `docs/sql/reset-database.sh`.** It drops the database.
 - **Do not run `docs/sql/essential-postgres-features.sql`.** It is for a schema JPA just created. On a restored database it needlessly drops and rebuilds `search_stats` and the HNSW index (slow on a big corpus).
 - **Do not start the app on an empty database expecting a restore.** Restore first, start the app second.
-- Starting the app afterwards is safe. Under the `dev` profile (`ddl-auto: update`) JPA only adds what is missing; under the default profile (`ddl-auto: validate`) it only checks. Flyway resumes from the restored `flyway_schema_history`, so the restored database is at exactly the migration level of the source. Restoring a dump taken at an older migration level into a newer app simply makes Flyway apply the newer migrations on first start.
+- Starting the app afterwards should be safe, but that has not been exercised end to end (the round-trip test covered restore and verify only). Under the `dev` profile (`ddl-auto: update`) JPA only adds what is missing; under the default profile (`ddl-auto: validate`) it only checks. Flyway resumes from the restored `flyway_schema_history`, so the restored database is at exactly the migration level of the source. Restoring a dump taken at an older migration level into a newer app simply makes Flyway apply the newer migrations on first start.
 
 Run the SQL/reset flow only for a **new, empty** database with no dump to restore from (order: create DB, `CREATE EXTENSION vector`, app boot to create the schema, then `essential-postgres-features.sql`).
 
