@@ -3,7 +3,7 @@
 # restore.sh - restore a backup.sh dump into a (fresh) tempo database
 # =============================================================================
 # Usage:
-#   scripts/db/restore.sh [--yes] [--force] [--create] <dumpfile>
+#   scripts/db/restore.sh [--yes] [--force] [--create] [--database NAME] <dumpfile>
 #
 # Options:
 #   --yes      Skip the interactive confirmation (automation). Without it you
@@ -12,6 +12,12 @@
 #   --force    Allow restoring over a NON-EMPTY database. Existing objects that
 #              the dump also contains are dropped first (pg_restore --clean
 #              --if-exists). Without --force a non-empty target is refused.
+#              Requires an EXPLICIT target (PGDATABASE set in the environment, or
+#              --database NAME); otherwise it is refused (exit 6) before any
+#              database is touched, so --yes --force can never silently
+#              overwrite the default live "tempo" database. Without --force the
+#              typed-confirmation path is unchanged.
+#   --database NAME  Target database (same as setting PGDATABASE).
 #   --create   Create the target database first if it does not exist (needs the
 #              CREATEDB privilege).
 #   -h, --help Show this help
@@ -35,6 +41,10 @@
 # that --create made is dropped again if the restore fails.
 # =============================================================================
 set -euo pipefail
+# Remember whether the caller named the target database BEFORE lib.sh fills in the
+# dev default (tempo); --force needs an explicit target.
+DB_EXPLICIT=false
+[[ -z "${PGDATABASE:-}" ]] || DB_EXPLICIT=true
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
@@ -60,13 +70,20 @@ while [[ $# -gt 0 ]]; do
         --yes)     ASSUME_YES=true; shift ;;
         --force)   FORCE=true; shift ;;
         --create)  CREATE=true; shift ;;
+        --database) [[ $# -ge 2 && -n "$2" ]] || die "--database needs a name"; export PGDATABASE="$2"; DB_EXPLICIT=true; shift 2 ;;
         -h|--help) sed -n '2,/^# ====*$/p' "${BASH_SOURCE[0]}" | sed '1d;$d;s/^# \{0,1\}//'; exit 0 ;;
         -*)        die "unknown option: $1 (see --help)" ;;
         *)         [[ -z "$DUMP" ]] || die "only one dump file allowed"; DUMP="$1"; shift ;;
     esac
 done
 
-[[ -n "$DUMP" ]] || die "usage: restore.sh [--yes] [--force] [--create] <dumpfile>"
+# --force skips the "database is empty" safety net, so it must never act on the
+# implicit dev default (the live tempo database on minti9).
+if [[ "$FORCE" == true && "$DB_EXPLICIT" != true ]]; then
+    die "--force requires an explicitly named target database: set PGDATABASE or pass --database NAME (the default '${PGDATABASE}' is the live dev database and is never overwritten implicitly)." 6
+fi
+
+[[ -n "$DUMP" ]] || die "usage: restore.sh [--yes] [--force] [--create] [--database NAME] <dumpfile>"
 [[ -f "$DUMP" ]] || die "dump file not found: $DUMP"
 require_cmd pg_restore psql createdb dropdb
 
