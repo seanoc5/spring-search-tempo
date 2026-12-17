@@ -2,6 +2,7 @@ package com.oconeco.spring_search_tempo.base.service
 
 import com.oconeco.spring_search_tempo.base.BrowserBookmarkService
 import com.oconeco.spring_search_tempo.base.domain.BrowserBookmark
+import com.oconeco.spring_search_tempo.base.domain.BrowserType
 import com.oconeco.spring_search_tempo.base.model.BrowserBookmarkDTO
 import com.oconeco.spring_search_tempo.base.repos.BrowserBookmarkRepository
 import com.oconeco.spring_search_tempo.base.repos.BrowserProfileRepository
@@ -69,6 +70,9 @@ class BrowserBookmarkServiceImpl(
 
     override fun urlExists(url: String): Boolean =
         browserBookmarkRepository.existsByUrl(url)
+
+    override fun urlExists(url: String, browserType: BrowserType): Boolean =
+        browserBookmarkRepository.existsByUrlAndBrowserType(url, browserType)
 
     override fun findByUrl(url: String): BrowserBookmarkDTO? {
         return browserBookmarkRepository.findByUrl(url)?.let { bookmark ->

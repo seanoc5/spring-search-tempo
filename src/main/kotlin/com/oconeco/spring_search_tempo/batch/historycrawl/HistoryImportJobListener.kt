@@ -20,7 +20,7 @@ class HistoryImportJobListener(
     private val browserProfileService: BrowserProfileService,
     private val browserProfileRepository: BrowserProfileRepository,
     private val profileId: Long,
-    private val processorHolder: () -> HistoryImportProcessor?
+    private val statsHolder: () -> HistoryImportProcessor.Stats?
 ) : JobExecutionListener {
 
     companion object {
@@ -36,7 +36,7 @@ class HistoryImportJobListener(
     override fun afterJob(jobExecution: JobExecution) {
         when (jobExecution.status) {
             BatchStatus.COMPLETED -> {
-                val stats = processorHolder()?.getStats()
+                val stats = statsHolder()
                 val writeCount = jobExecution.stepExecutions.sumOf { it.writeCount }.toInt()
                 log.info(
                     "History import completed for profile {}. processed={} created={} updated={} errors={}",

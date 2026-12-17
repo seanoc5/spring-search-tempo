@@ -27,6 +27,10 @@ class BrowserProfile : SaveableObject() {
     @Column(columnDefinition = "text")
     var profilePath: String? = null
 
+    /**
+     * Firefox: path to `places.sqlite`. Chrome/Chromium: path to the profile's
+     * `History` SQLite file (the `Bookmarks` JSON sits next to it in [profilePath]).
+     */
     @Column(columnDefinition = "text")
     var placesDbPath: String? = null
 
@@ -51,7 +55,8 @@ class BrowserProfile : SaveableObject() {
     /**
      * Watermark for incremental history sync. Stores the maximum
      * `moz_places.last_visit_date` (Firefox PRTime — microseconds since
-     * Unix epoch) seen during the previous sync; the next sync only
+     * Unix epoch) seen during the previous sync. Chrome rows store
+     * `urls.last_visit_time` converted to the same Unix-epoch microseconds; the next sync only
      * pulls rows with a strictly greater `last_visit_date`.
      */
     @Column
@@ -76,7 +81,7 @@ class BrowserProfile : SaveableObject() {
  */
 enum class BrowserType {
     FIREFOX,
-    CHROME,   // Future
+    CHROME,   // Chrome and Chromium (profile dirs under ~/.config/google-chrome, ~/.config/chromium)
     EDGE      // Future
 }
 

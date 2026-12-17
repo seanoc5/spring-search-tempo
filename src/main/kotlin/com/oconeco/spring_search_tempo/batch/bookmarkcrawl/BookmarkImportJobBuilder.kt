@@ -3,12 +3,17 @@ package com.oconeco.spring_search_tempo.batch.bookmarkcrawl
 import com.oconeco.spring_search_tempo.base.BookmarkTagService
 import com.oconeco.spring_search_tempo.base.BrowserBookmarkService
 import com.oconeco.spring_search_tempo.base.BrowserProfileService
+import com.oconeco.spring_search_tempo.base.domain.BrowserType
 import com.oconeco.spring_search_tempo.base.model.BrowserProfileDTO
 import com.oconeco.spring_search_tempo.base.repos.BrowserBookmarkRepository
 import com.oconeco.spring_search_tempo.base.repos.BrowserProfileRepository
 import com.oconeco.spring_search_tempo.base.service.BrowserBookmarkMapper
+import com.oconeco.spring_search_tempo.base.service.ChromeDataService
+import com.oconeco.spring_search_tempo.base.service.ChromeImportService
+import com.oconeco.spring_search_tempo.base.service.ChromeProfileService
 import com.oconeco.spring_search_tempo.base.service.FirefoxPlacesService
 import com.oconeco.spring_search_tempo.batch.config.JobExecutionAdvisoryLockListener
+import com.oconeco.spring_search_tempo.batch.config.LazyListItemReader
 import com.oconeco.spring_search_tempo.batch.historycrawl.HistoryAutoTriggerListener
 import org.slf4j.LoggerFactory
 import org.springframework.batch.core.Job
@@ -39,7 +44,9 @@ class BookmarkImportJobBuilder(
     private val browserProfileRepository: BrowserProfileRepository,
     private val browserBookmarkMapper: BrowserBookmarkMapper,
     private val historyAutoTriggerListener: HistoryAutoTriggerListener,
-    private val advisoryLockListener: JobExecutionAdvisoryLockListener
+    private val advisoryLockListener: JobExecutionAdvisoryLockListener,
+    private val chromeDataService: ChromeDataService,
+    private val chromeImportService: ChromeImportService
 ) {
 
     companion object {
@@ -58,6 +65,7 @@ class BookmarkImportJobBuilder(
             profile.profileName, profile.id)
 
         val profileId = profile.id ?: throw IllegalArgumentException("Profile ID is required")
+        if (profile.browserType == BrowserType.CHROME) return buildChromeJob(profile, profileId)
         val placesDbPath = profile.placesDbPath
             ?: throw IllegalArgumentException("Places database path is required")
 
@@ -103,6 +111,29 @@ class BookmarkImportJobBuilder(
             bookmarkTagService = bookmarkTagService,
             browserProfileId = profileId
         )
+    }
+
+    /** Chrome/Chromium: same job name and listeners, but reads the profile's Bookmarks JSON. */
+    private fun buildChromeJob(profile: BrowserProfileDTO, profileId: Long): Job {
+        val profilePath = profile.profilePath
+            ?: throw IllegalArgumentException("Profile path is required for Chrome profiles")
+        val bookmarksFile = Path.of(profilePath).resolve(ChromeProfileService.BOOKMARKS_FILE)
+
+        val step = StepBuilder("bookmarkImport_${profileId}", jobRepository)
+            .chunk<ChromeDataService.ChromeBookmarkData, ChromeDataService.ChromeBookmarkData>(
+                CHUNK_SIZE, transactionManager
+            )
+            .reader(LazyListItemReader { chromeDataService.readBookmarks(bookmarksFile) })
+            .writer(ChromeBookmarkImportWriter(chromeImportService, profileId))
+            .build()
+
+        return JobBuilder("bookmarkImportJob_${profileId}", jobRepository)
+            .incrementer(RunIdIncrementer())
+            .listener(advisoryLockListener)
+            .listener(BookmarkImportJobListener(browserProfileService, profileId))
+            .listener(historyAutoTriggerListener)
+            .start(step)
+            .build()
     }
 
 }

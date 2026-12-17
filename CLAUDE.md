@@ -36,7 +36,7 @@ Shared UI rules: follow the `oconeco-web-ui` skill. Its source, the decided cros
 
 **Complete**: Phases 1, 2, 2.5 and 3 (roadmap milestone v0.3.0, "Semantic Search + Hybrid Ranking"):
 - **Phase 1**: file crawling with SKIP/LOCATE/INDEX/ANALYZE patterns, Tika extraction, PostgreSQL FTS, incremental crawl, overlapping-crawl detection
-- **Phase 2**: Stanford CoreNLP (NER, POS, sentiment, dependency parse), NLP auto-trigger and REST API, NLP filters/facets in search UI, email crawling (IMAP, per-account scheduling, orchestrator-integrated), Firefox bookmark/history integration (Chrome/Edge not implemented)
+- **Phase 2**: Stanford CoreNLP (NER, POS, sentiment, dependency parse), NLP auto-trigger and REST API, NLP filters/facets in search UI, email crawling (IMAP, per-account scheduling, orchestrator-integrated), Firefox and Chrome/Chromium bookmark/history integration (Edge not implemented)
 - **Phase 2.5**: remote crawler CLI + server-side remote-crawl API (Windows/Linux hosts)
 - **Phase 3**: pgvector embeddings (Ollama `mxbai-embed-large`), semantic search, hybrid FTS+semantic ranking (RRF)
 

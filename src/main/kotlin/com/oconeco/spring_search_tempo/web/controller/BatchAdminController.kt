@@ -1,6 +1,7 @@
 package com.oconeco.spring_search_tempo.web.controller
 
 import com.oconeco.spring_search_tempo.base.BrowserProfileService
+import com.oconeco.spring_search_tempo.base.service.ChromeProfileService
 import com.oconeco.spring_search_tempo.base.service.BatchAdminService
 import com.oconeco.spring_search_tempo.base.service.CrawlConfigService
 import com.oconeco.spring_search_tempo.batch.ops.BatchAdminOperationsService
@@ -35,6 +36,7 @@ class BatchAdminController(
     private val batchAdminOperationsService: BatchAdminOperationsService,
     private val crawlConfigService: CrawlConfigService,
     private val browserProfileService: BrowserProfileService,
+    private val chromeProfileService: ChromeProfileService,
     @Value("\${app.monitoring.grafana-batch-dashboard-url:http://localhost:3000/d/tempo-batch-overview}")
     private val grafanaBatchDashboardUrl: String
 ) {
@@ -502,6 +504,8 @@ class BatchAdminController(
 
                 // Bookmark import for all enabled profiles
                 jobName == "bookmarkImportJob" -> {
+                    // Pick up Chrome/Chromium profiles that appeared since the last run.
+                    chromeProfileService.registerDiscoveredProfiles()
                     val enabledProfiles = browserProfileService.findEnabled()
                     if (enabledProfiles.isEmpty()) {
                         redirectAttributes.addFlashAttribute("error",

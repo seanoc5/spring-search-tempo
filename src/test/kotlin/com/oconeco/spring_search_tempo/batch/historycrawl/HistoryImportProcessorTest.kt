@@ -2,11 +2,11 @@ package com.oconeco.spring_search_tempo.batch.historycrawl
 
 import com.oconeco.spring_search_tempo.base.domain.BrowserBookmark
 import com.oconeco.spring_search_tempo.base.domain.BrowserSourceType
+import com.oconeco.spring_search_tempo.base.domain.BrowserType
 import com.oconeco.spring_search_tempo.base.repos.BrowserBookmarkRepository
 import com.oconeco.spring_search_tempo.base.service.FirefoxPlacesService.FirefoxHistoryData
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import java.time.OffsetDateTime
@@ -43,7 +43,7 @@ class HistoryImportProcessorTest {
 
     @Test
     fun `process emits Create with HISTORY sourceType for unknown URL`() {
-        `when`(repository.findByUrl("https://news.example/a")).thenReturn(null)
+        `when`(repository.findAllByUrlAndBrowserType("https://news.example/a", BrowserType.FIREFOX)).thenReturn(emptyList())
 
         val result = processor().process(entry())
 
@@ -68,7 +68,7 @@ class HistoryImportProcessorTest {
             sourceType = BrowserSourceType.BOOKMARK
             visitCount = 1
         }
-        `when`(repository.findByUrl("https://news.example/a")).thenReturn(existing)
+        `when`(repository.findAllByUrlAndBrowserType("https://news.example/a", BrowserType.FIREFOX)).thenReturn(listOf(existing))
 
         val result = processor().process(entry(visitCount = 17))
 
@@ -82,7 +82,6 @@ class HistoryImportProcessorTest {
 
     @Test
     fun `processor tracks max PRTime watermark across all entries`() {
-        `when`(repository.findByUrl(anyString())).thenReturn(null)
         val p = processor()
         p.process(entry(placeId = 1, url = "https://a.example", prTime = 100L))
         p.process(entry(placeId = 2, url = "https://b.example", prTime = 500L))
@@ -96,10 +95,10 @@ class HistoryImportProcessorTest {
 
     @Test
     fun `processor counts created vs updated separately`() {
-        `when`(repository.findByUrl("https://existing.example")).thenReturn(
-            BrowserBookmark().apply { id = 1L; url = "https://existing.example" }
+        `when`(repository.findAllByUrlAndBrowserType("https://existing.example", BrowserType.FIREFOX)).thenReturn(
+            listOf(BrowserBookmark().apply { id = 1L; url = "https://existing.example" })
         )
-        `when`(repository.findByUrl("https://new.example")).thenReturn(null)
+        `when`(repository.findAllByUrlAndBrowserType("https://new.example", BrowserType.FIREFOX)).thenReturn(emptyList())
 
         val p = processor()
         p.process(entry(placeId = 1, url = "https://existing.example"))
