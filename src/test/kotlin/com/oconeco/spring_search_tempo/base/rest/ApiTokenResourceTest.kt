@@ -117,4 +117,26 @@ class ApiTokenResourceTest : BaseIT() {
             .get("/system/tokens").then().statusCode(HttpStatus.OK.value())
             .body(org.hamcrest.Matchers.containsString("tadmin"))
     }
+
+    @Test
+    fun bearerTokenCannotUseTokenPages_noTokenMinted_noSession() {
+        makeUser("tuser", "ROLE_USER")
+        val (token, id) = mintToken("tuser")
+        val bearer = { RestAssured.given().auth().none().header("Authorization", "Bearer $token").accept(ContentType.HTML) }
+
+        val post = bearer().formParam("name", "evil").post("/profile/tokens")
+        post.then().statusCode(HttpStatus.FORBIDDEN.value())
+        // Any session cookie (the app names it tempo-session-N) would be a Set-Cookie header.
+        org.junit.jupiter.api.Assertions.assertNull(post.header("Set-Cookie"), "no session for a refused Bearer request")
+
+        val list = bearer().get("/profile/tokens")
+        list.then().statusCode(HttpStatus.FORBIDDEN.value())
+        org.junit.jupiter.api.Assertions.assertNull(list.header("Set-Cookie"))
+        val revoke = bearer().post("/profile/tokens/$id/revoke")
+        revoke.then().statusCode(HttpStatus.FORBIDDEN.value())
+        org.junit.jupiter.api.Assertions.assertNull(revoke.header("Set-Cookie"))
+
+        // Still exactly one token (the one used), and it was not revoked.
+        get(token, "/api/tokens").then().statusCode(HttpStatus.OK.value()).body("$", hasSize<Any>(1))
+    }
 }

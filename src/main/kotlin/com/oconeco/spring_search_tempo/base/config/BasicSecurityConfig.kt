@@ -8,7 +8,14 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.crypto.factory.PasswordEncoderFactories
 import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager
+import org.springframework.security.authorization.AuthorizationDecision
+import org.springframework.security.authorization.AuthorizationManager
+import org.springframework.security.authorization.AuthorizationManagers
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.access.AccessDeniedHandler
+import jakarta.servlet.http.HttpServletResponse
 import org.springframework.security.web.authentication.rememberme.JdbcTokenRepositoryImpl
 import org.springframework.security.web.authentication.rememberme.PersistentTokenRepository
 import com.oconeco.spring_search_tempo.base.ApiTokenService
@@ -34,6 +41,13 @@ class BasicSecurityConfig(
     @org.springframework.beans.factory.annotation.Value("\${app.security.remember-me-persistent:true}")
     private val persistentRememberMe: Boolean
 ) {
+
+    /** Authenticated and not via a personal access token. */
+    private val signedInHumanOnly: AuthorizationManager<RequestAuthorizationContext> =
+        AuthorizationManagers.allOf(
+            AuthenticatedAuthorizationManager.authenticated<RequestAuthorizationContext>(),
+            AuthorizationManager { auth, _ -> AuthorizationDecision(auth.get() !is ApiTokenAuthentication) }
+        )
 
     @Bean
     fun passwordEncoder(): PasswordEncoder {
@@ -80,6 +94,13 @@ class BasicSecurityConfig(
                 "/nlp/**",               // NLP processing
                 "/batch/**"              // Batch admin actions
             ) }
+            .exceptionHandling { ex -> ex
+                // A refused Bearer request gets a bare 403 with no error-page dispatch: rendering
+                // the HTML error page would create an HTTP session (and Set-Cookie) for a token call.
+                .defaultAccessDeniedHandlerFor(
+                    AccessDeniedHandler { _, response, _ -> response.status = HttpServletResponse.SC_FORBIDDEN },
+                    RequestMatcher { ApiTokenAuthenticationFilter.bearerToken(it) != null })
+            }
             .authorizeHttpRequests { authorize -> authorize
                 // Public endpoints - accessible without authentication
                 .requestMatchers("/login", "/logout", "/error").permitAll()
@@ -92,6 +113,10 @@ class BasicSecurityConfig(
                 .requestMatchers("/system/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/tokens/all").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/actuator/**").hasAuthority("ROLE_ADMIN")
+                // Token management is for a signed-in human only (issue #180): a personal access
+                // token must never mint, list or revoke tokens. Denied here, before the controller,
+                // so no flash attribute or HTTP session is ever created for a Bearer request.
+                .requestMatchers("/profile/tokens/**", "/system/tokens/**").access(signedInHumanOnly)
                 // Everything else requires authentication
                 .anyRequest().authenticated()
             }
