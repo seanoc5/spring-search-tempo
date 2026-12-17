@@ -1,4 +1,4 @@
--- V16: Issue #180 — personal access tokens (API tokens that act as one user).
+-- V17: Issue #180 — personal access tokens (API tokens that act as one user).
 --
 -- Only the SHA-256 hash of a token is stored; the plaintext is shown once at
 -- creation. A token carries no role of its own: the owning user's current
