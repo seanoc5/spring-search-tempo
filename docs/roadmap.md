@@ -80,7 +80,7 @@ This document outlines the development roadmap for Spring Search Tempo, a full-t
 Phase 1 foundation is complete. All success criteria met:
 - [x] 400+ file formats supported
 - [x] 10,000+ files can be indexed
-- [x] Search results < 200ms
+- [ ] Search results < 200ms _(unmeasured; no baseline recorded yet. Measure with `scripts/perf/search-baseline.sh`, see [performance-baseline](reference/performance-baseline.md))_ _(was checked without a measurement)_
 - [x] Test coverage > 70%
 - [x] Zero critical vulnerabilities
 - [x] Full-text search with ranking
@@ -394,7 +394,7 @@ dependencies {
 - [x] GPU detection warns users about CPU-only performance
 - [x] Hybrid search combines FTS and semantic with RRF ranking
 - [x] Weight sliders allow tuning FTS vs semantic preference
-- [ ] Search latency < 200ms for 95th percentile
+- [ ] Search latency < 200ms for 95th percentile _(unmeasured; no baseline recorded yet. Measure with `scripts/perf/search-baseline.sh`, see [performance-baseline](reference/performance-baseline.md))_
 - [ ] User satisfaction survey shows preference for semantic search
 - [ ] Test coverage maintained > 70%
 
@@ -464,7 +464,7 @@ dependencies {
 - [ ] Search UI scores >4/5 in usability testing
 - [ ] RBAC prevents unauthorized access
 - [ ] Metrics tracked for all critical paths
-- [ ] 95th percentile latency < 500ms under load
+- [ ] 95th percentile latency < 500ms under load _(unmeasured; no baseline recorded yet. Measure with `scripts/perf/search-baseline.sh`, see [performance-baseline](reference/performance-baseline.md))_; the harness is sequential, so "under load" stays untested
 - [ ] Email and cloud storage content indexed successfully
 
 ---
@@ -681,7 +681,7 @@ Features are prioritized based on:
 #### Phase 1 (Foundation)
 - [x] 400+ file formats supported (via Tika)
 - [ ] 10,000 files indexed in < 5 minutes
-- [ ] Search results returned in < 200ms
+- [ ] Search results returned in < 200ms _(unmeasured; no baseline recorded yet. Measure with `scripts/perf/search-baseline.sh`, see [performance-baseline](reference/performance-baseline.md))_
 - [x] Test coverage > 70%
 - [x] Zero critical security vulnerabilities
 
@@ -693,12 +693,12 @@ Features are prioritized based on:
 
 #### Phase 3 (Semantic)
 - [ ] Semantic search improves MRR by >15%
-- [ ] Vector search latency < 100ms
+- [ ] Vector search latency < 100ms _(unmeasured; no baseline recorded yet. Measure with `scripts/perf/search-baseline.sh`, see [performance-baseline](reference/performance-baseline.md))_
 - [ ] Embedding generation < 500ms/doc
 - [ ] User preference for semantic search > 70%
 
 #### Phase 4 (Production)
-- [ ] 95th percentile latency < 500ms
+- [ ] 95th percentile latency < 500ms _(unmeasured; no baseline recorded yet. Measure with `scripts/perf/search-baseline.sh`, see [performance-baseline](reference/performance-baseline.md))_
 - [ ] Zero-downtime deployments
 - [ ] MTTR (Mean Time to Recovery) < 30 minutes
 - [ ] Availability > 99.5%
