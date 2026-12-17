@@ -1,6 +1,7 @@
 package com.oconeco.spring_search_tempo.batch.audit
 
 import com.oconeco.spring_search_tempo.SpringSearchTempoApplication
+import com.oconeco.spring_search_tempo.base.config.AuditJobTestSupport
 import com.oconeco.spring_search_tempo.base.config.BaseIT
 import com.oconeco.spring_search_tempo.base.config.CrawlDefinition
 import com.oconeco.spring_search_tempo.base.config.EffectivePatterns
@@ -59,6 +60,9 @@ class HiddenGemResolutionIT : BaseIT() {
 
     @Autowired
     lateinit var folderAuditService: FolderAuditService
+
+    @Autowired
+    lateinit var jobExplorer: org.springframework.batch.core.explore.JobExplorer
 
     @Autowired
     lateinit var folderAuditRunRepository: FolderAuditRunRepository
@@ -180,15 +184,8 @@ class HiddenGemResolutionIT : BaseIT() {
     }
 
     private fun runAuditAndAwait(): Long {
-        // The dedup check in FolderAuditService reads from JobExplorer,
-        // which can briefly still show the previous run as STARTED even
-        // after our domain row is COMPLETED. Retry a couple of times
-        // before failing.
-        val runId: Long = Awaitility.await("audit launch")
-            .atMost(Duration.ofSeconds(10))
-            .pollInterval(Duration.ofMillis(20))
-            .ignoreException(org.springframework.batch.core.repository.JobExecutionAlreadyRunningException::class.java)
-            .until({ folderAuditService.startFilesystemAuditRun() }) { true }
+        AuditJobTestSupport.awaitNoRunningAuditJob(jobExplorer)
+        val runId: Long = folderAuditService.startFilesystemAuditRun()
 
         val run = Awaitility.await("audit run #$runId")
             .atMost(Duration.ofSeconds(30))

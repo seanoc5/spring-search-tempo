@@ -2,6 +2,7 @@ package com.oconeco.spring_search_tempo.web.rest
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.oconeco.spring_search_tempo.SpringSearchTempoApplication
+import com.oconeco.spring_search_tempo.base.config.AuditJobTestSupport
 import com.oconeco.spring_search_tempo.base.config.BaseIT
 import com.oconeco.spring_search_tempo.base.config.CrawlDefaults
 import com.oconeco.spring_search_tempo.base.config.CrawlDefinition
@@ -53,6 +54,9 @@ class FolderAuditResourceIT : BaseIT() {
     lateinit var crawlConfigService: CrawlConfigService
 
     @Autowired
+    lateinit var jobExplorer: org.springframework.batch.core.explore.JobExplorer
+
+    @Autowired
     lateinit var folderAuditRunRepository: FolderAuditRunRepository
 
     @Autowired
@@ -91,6 +95,8 @@ class FolderAuditResourceIT : BaseIT() {
         )
         Mockito.doReturn(listOf(crawl)).`when`(crawlConfigService).getEnabledCrawls()
         Mockito.doReturn(effective).`when`(crawlConfigService).getEffectivePatterns(crawl)
+
+        AuditJobTestSupport.awaitNoRunningAuditJob(jobExplorer)
 
         // ── Trigger ────────────────────────────────────────────────────
         val response = RestAssured
