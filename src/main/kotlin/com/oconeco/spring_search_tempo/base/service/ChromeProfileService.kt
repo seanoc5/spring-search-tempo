@@ -121,7 +121,10 @@ class ChromeProfileService(
             if (browserProfileRepository.existsByProfilePath(path)) continue
             // Same profile reached via another path (symlink, changed home): uri is unique.
             val uri = "browserprofile:chrome:${d.flavor}:${d.profileName}"
-            if (browserProfileRepository.findByUri(uri) != null) continue
+            if (browserProfileRepository.findByUri(uri) != null) {
+                log.warn("Chrome profile {} found at {} but already registered under another path; skipping", uri, path)
+                continue
+            }
             val flavorLabel = d.flavor.replaceFirstChar { it.uppercase() }
             browserProfileRepository.save(
                 BrowserProfile().apply {
