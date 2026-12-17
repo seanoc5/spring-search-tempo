@@ -98,7 +98,7 @@ data class SemanticFileResult(
     val contentType: String?,
     /** Cosine distance (0 = identical, 2 = opposite) */
     val distance: Double,
-    /** Similarity (1 = identical, 0 = orthogonal, -1 = opposite) */
+    /** 1 - distance/2, same convention as chunk results: 1 = identical, 0.5 = orthogonal, 0 = opposite */
     val similarity: Double
 )
 
