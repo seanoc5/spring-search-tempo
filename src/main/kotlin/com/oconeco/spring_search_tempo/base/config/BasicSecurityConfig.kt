@@ -9,6 +9,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.crypto.factory.PasswordEncoderFactories
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.authorization.AuthenticatedAuthorizationManager
+import org.springframework.security.authorization.AuthorityAuthorizationManager
 import org.springframework.security.authorization.AuthorizationDecision
 import org.springframework.security.authorization.AuthorizationManager
 import org.springframework.security.authorization.AuthorizationManagers
@@ -107,16 +108,19 @@ class BasicSecurityConfig(
                 .requestMatchers("/css/**", "/js/**", "/images/**", "/webjars/**").permitAll()
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/api/remote-crawl/health").permitAll()
+                // Token management is for a signed-in human only (issue #180): a personal access
+                // token must never mint, list or revoke tokens. Denied here, before the controller,
+                // Listed before the broader /system/** rule so it is not shadowed; the admin
+                // variant keeps the ADMIN requirement that /system/** would have applied.
+                .requestMatchers("/profile/tokens/**").access(signedInHumanOnly)
+                .requestMatchers("/system/tokens/**").access(
+                    AuthorizationManagers.allOf(signedInHumanOnly, AuthorityAuthorizationManager.hasAuthority("ROLE_ADMIN")))
                 // Admin-only endpoints
                 .requestMatchers("/springUsers/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/springRoles/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/system/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/tokens/all").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/actuator/**").hasAuthority("ROLE_ADMIN")
-                // Token management is for a signed-in human only (issue #180): a personal access
-                // token must never mint, list or revoke tokens. Denied here, before the controller,
-                // so no flash attribute or HTTP session is ever created for a Bearer request.
-                .requestMatchers("/profile/tokens/**", "/system/tokens/**").access(signedInHumanOnly)
                 // Everything else requires authentication
                 .anyRequest().authenticated()
             }

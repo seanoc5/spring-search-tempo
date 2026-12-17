@@ -136,6 +136,16 @@ class ApiTokenResourceTest : BaseIT() {
         revoke.then().statusCode(HttpStatus.FORBIDDEN.value())
         org.junit.jupiter.api.Assertions.assertNull(revoke.header("Set-Cookie"))
 
+        // An ADMIN token is refused on the admin token pages too (the /system/** rule must not shadow it).
+        makeUser("tadmin", "ROLE_ADMIN")
+        val (adminToken, _) = mintToken("tadmin")
+        RestAssured.given().auth().none().header("Authorization", "Bearer $adminToken")
+            .get("/system/tokens").then().statusCode(HttpStatus.FORBIDDEN.value())
+
+        // A signed-in non-admin still cannot open the admin token page.
+        RestAssured.given().auth().preemptive().basic("tuser", PASSWORD)
+            .get("/system/tokens").then().statusCode(HttpStatus.FORBIDDEN.value())
+
         // Still exactly one token (the one used), and it was not revoked.
         get(token, "/api/tokens").then().statusCode(HttpStatus.OK.value()).body("$", hasSize<Any>(1))
     }
