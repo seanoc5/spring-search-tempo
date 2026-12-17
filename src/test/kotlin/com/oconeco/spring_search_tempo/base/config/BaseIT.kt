@@ -66,6 +66,7 @@ abstract class BaseIT {
 
         @ServiceConnection
         val postgreSQLContainer = PostgreSQLContainer("pgvector/pgvector:pg17")
+                .withCommand("postgres", "-c", "max_connections=300")
 
         const val LOGIN = "login"
 

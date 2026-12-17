@@ -14,6 +14,15 @@ app:
       enabled: false
 
 spring:
+  datasource:
+    # Every distinct cached Spring test context (each @MockitoBean/@TestPropertySource
+    # variant is its own) opens its own pool against the ONE shared Postgres
+    # container. With the production default of 12 and up to 32 cached contexts,
+    # the container ran out of connection slots (max_connections) mid-suite and
+    # later contexts failed to load (issue #200). Keep each pool small.
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 0
   sql:
     init:
       mode: always  # Run schema.sql to enable pgvector extension
