@@ -11,7 +11,10 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.rememberme.JdbcTokenRepositoryImpl
 import org.springframework.security.web.authentication.rememberme.PersistentTokenRepository
+import com.oconeco.spring_search_tempo.base.ApiTokenService
 import com.oconeco.spring_search_tempo.base.service.BasicUserDetailsService
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
+import org.springframework.security.web.util.matcher.RequestMatcher
 import javax.sql.DataSource
 
 
@@ -19,6 +22,7 @@ import javax.sql.DataSource
 class BasicSecurityConfig(
     private val dataSource: DataSource,
     private val basicUserDetailsService: BasicUserDetailsService,
+    private val apiTokenService: ApiTokenService,
     @org.springframework.beans.factory.annotation.Value("\${app.security.remember-me-key}")
     private val rememberMeKey: String,
     @org.springframework.beans.factory.annotation.Value("\${app.security.remember-me-cookie-name}")
@@ -57,7 +61,12 @@ class BasicSecurityConfig(
     @Throws(Exception::class)
     fun basicFilterChain(http: HttpSecurity): SecurityFilterChain =
             http.cors(Customizer.withDefaults())
-            .csrf { csrf -> csrf.ignoringRequestMatchers(
+            .addFilterBefore(ApiTokenAuthenticationFilter(apiTokenService), UsernamePasswordAuthenticationFilter::class.java)
+            .csrf { csrf -> csrf
+                // Personal access tokens (issue #180): a Bearer header is not sent ambiently by
+                // browsers, so token requests carry no CSRF risk.
+                .ignoringRequestMatchers(RequestMatcher { ApiTokenAuthenticationFilter.bearerToken(it) != null })
+                .ignoringRequestMatchers(
                 "/api/**",
                 "/actuator/**",
                 "/crawlConfigs/**",      // All crawl config actions
@@ -81,6 +90,7 @@ class BasicSecurityConfig(
                 .requestMatchers("/springUsers/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/springRoles/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/system/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers("/api/tokens/all").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/actuator/**").hasAuthority("ROLE_ADMIN")
                 // Everything else requires authentication
                 .anyRequest().authenticated()
