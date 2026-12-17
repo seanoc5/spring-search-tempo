@@ -1,6 +1,7 @@
 package com.oconeco.spring_search_tempo.batch.audit
 
 import com.oconeco.spring_search_tempo.SpringSearchTempoApplication
+import com.oconeco.spring_search_tempo.base.config.AuditJobTestSupport
 import com.oconeco.spring_search_tempo.base.config.BaseIT
 import com.oconeco.spring_search_tempo.base.config.CrawlDefinition
 import com.oconeco.spring_search_tempo.base.config.EffectivePatterns
@@ -49,6 +50,9 @@ class FolderAuditRetentionIT : BaseIT() {
     lateinit var folderAuditService: FolderAuditService
 
     @Autowired
+    lateinit var jobExplorer: org.springframework.batch.core.explore.JobExplorer
+
+    @Autowired
     lateinit var folderAuditRunRepository: FolderAuditRunRepository
 
     @Autowired
@@ -78,14 +82,8 @@ class FolderAuditRetentionIT : BaseIT() {
 
         // ── 3 sequential audits ────────────────────────────────────────
         val runIds = (1..3).map {
-            // The run row can read COMPLETED a moment before JobExplorer stops
-            // reporting the job as running, so the next launch may be rejected
-            // briefly (same race HiddenGemResolutionIT handles).
-            val runId = Awaitility.await("audit launch")
-                .atMost(Duration.ofSeconds(10))
-                .pollInterval(Duration.ofMillis(20))
-                .ignoreException(org.springframework.batch.core.repository.JobExecutionAlreadyRunningException::class.java)
-                .until({ folderAuditService.startFilesystemAuditRun() }) { true }
+            AuditJobTestSupport.awaitNoRunningAuditJob(jobExplorer)
+            val runId = folderAuditService.startFilesystemAuditRun()
             awaitCompletion(runId)
             runId
         }

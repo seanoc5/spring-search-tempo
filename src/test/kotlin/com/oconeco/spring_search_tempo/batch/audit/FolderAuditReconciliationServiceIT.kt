@@ -1,6 +1,7 @@
 package com.oconeco.spring_search_tempo.batch.audit
 
 import com.oconeco.spring_search_tempo.SpringSearchTempoApplication
+import com.oconeco.spring_search_tempo.base.config.AuditJobTestSupport
 import com.oconeco.spring_search_tempo.base.config.BaseIT
 import com.oconeco.spring_search_tempo.base.config.CrawlDefinition
 import com.oconeco.spring_search_tempo.base.config.EffectivePatterns
@@ -44,6 +45,9 @@ class FolderAuditReconciliationServiceIT : BaseIT() {
 
     @Autowired
     lateinit var folderAuditService: FolderAuditService
+
+    @Autowired
+    lateinit var jobExplorer: org.springframework.batch.core.explore.JobExplorer
 
     @Autowired
     lateinit var folderAuditRunRepository: FolderAuditRunRepository
@@ -188,6 +192,7 @@ class FolderAuditReconciliationServiceIT : BaseIT() {
     }
 
     private fun runAuditAndAwait(): Long {
+        AuditJobTestSupport.awaitNoRunningAuditJob(jobExplorer)
         val runId = folderAuditService.startFilesystemAuditRun()
         val run = Awaitility.await("audit run #$runId")
             .atMost(Duration.ofSeconds(30))
