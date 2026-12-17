@@ -32,30 +32,17 @@ Shared UI rules: follow the `oconeco-web-ui` skill. Its source, the decided cros
 
 ## Current Status
 
-**Active Phase**: Phase 2 - NLP Integration (90% complete)
+**Active Phase**: Phase 4 - Advanced Features & Production Hardening (in progress)
 
-**Phase 1 Complete** (100%):
-- File system crawling with pattern-based processing levels
-- Apache Tika text extraction (400+ formats)
-- PostgreSQL full-text search with GIN indexes
-- Incremental crawl using timestamps (size + lastModified comparison)
-- SKIP folder optimization (children not enumerated)
-- **Overlapping crawl detection** - skip subtrees recently crawled by other configs
+**Complete**: Phases 1, 2, 2.5 and 3 (roadmap milestone v0.3.0, "Semantic Search + Hybrid Ranking"):
+- **Phase 1**: file crawling with SKIP/LOCATE/INDEX/ANALYZE patterns, Tika extraction, PostgreSQL FTS, incremental crawl, overlapping-crawl detection
+- **Phase 2**: Stanford CoreNLP (NER, POS, sentiment, dependency parse), NLP auto-trigger and REST API, NLP filters/facets in search UI, email crawling (IMAP, per-account scheduling, orchestrator-integrated), Firefox bookmark/history integration (Chrome/Edge not implemented)
+- **Phase 2.5**: remote crawler CLI + server-side remote-crawl API (Windows/Linux hosts)
+- **Phase 3**: pgvector embeddings (Ollama `mxbai-embed-large`), semantic search, hybrid FTS+semantic ranking (RRF)
 
-**Phase 2 Implemented**:
-- Stanford CoreNLP service (NER, POS, sentiment, dependency parsing)
-- NLP batch job (`NLPProcessingJobConfiguration`)
-- ContentChunk NLP fields (namedEntities, nouns, verbs, sentiment, etc.)
-- Email crawling infrastructure (IMAP service, entities, batch jobs)
-- Firefox bookmark/history integration
-- **NLP auto-trigger after file crawl** (configurable via `app.nlp.auto-trigger`)
-- **REST API for manual NLP triggering** (`POST /api/nlp/process`)
+**Phase 4 done**: advanced search UI (autocomplete, date/author/entity filters), Prometheus metrics + Grafana dashboard.
 
-**Phase 2 Remaining**:
-- Complete email crawl orchestration
-- UI enhancements for NLP results display (sentiment badges, entity links)
-
-**Next Phase**: Semantic search with pgvector embeddings
+**Phase 4 remaining**: user management / RBAC, scalability work (pool tuning, caching, async queues), log aggregation, production deployment/backup scripts, cloud storage connectors (S3, Drive, Dropbox). Phase 3.5 ideas (document-level embeddings, reranking) are unscheduled.
 
 [Full Roadmap →](docs/roadmap.md)
 
@@ -344,7 +331,7 @@ Username: tempo
 Password: password
 ```
 
-**Schema Management**: Uses JPA `ddl-auto: update` for rapid development. Entity changes automatically update the database schema on startup.
+**Schema Management**: Flyway is enabled (`src/main/resources/db/migration/V*__*.sql`, see [ADR-004](docs/architecture/decisions/004-per-account-email-scheduling.md)); new intentional schema changes land as Flyway migrations. The `dev` profile keeps JPA `ddl-auto: update` alongside Flyway for rapid iteration; the base `application.yml` default is `ddl-auto: validate`.
 
 ```yaml
 spring:
@@ -352,9 +339,13 @@ spring:
     url: jdbc:postgresql://minti9:5432/tempo
     username: tempo
     password: password
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    out-of-order: true     # parallel branches may claim V-numbers in any order
   jpa:
     hibernate:
-      ddl-auto: update  # Handles schema changes automatically
+      ddl-auto: validate   # application-dev.yml overrides to update
 ```
 
 ### Database Reset (Fresh Start)
@@ -374,7 +365,7 @@ PGPASSWORD=password psql -h minti9 -U postgres -c "DROP DATABASE tempo; CREATE D
 PGPASSWORD=password psql -h minti9 -U tempo -d tempo -f docs/sql/essential-postgres-features.sql
 ```
 
-**What JPA handles**: All tables, columns, relationships, indexes on FKs
+**What JPA/Flyway handle**: Tables, columns, relationships, indexes on FKs (Flyway migrations for intentional changes; JPA `update` in the dev profile)
 
 **What requires manual SQL** (`essential-postgres-features.sql`):
 - pgvector extension + HNSW indexes
@@ -382,6 +373,8 @@ PGPASSWORD=password psql -h minti9 -U tempo -d tempo -f docs/sql/essential-postg
 - Custom search functions (`search_full_text`, `search_chunks_with_sentiment`)
 - Materialized views (`search_stats`)
 - CHECK constraints for enums
+
+**Restoring a backup** (`scripts/db/restore.sh`): a dump already contains the schema, FTS columns, indexes and Flyway history. Do NOT run `reset-database.sh` or `essential-postgres-features.sql` afterwards; run `scripts/db/verify-restore.sh`. [Backup/Restore Guide →](docs/reference/backup-restore.md)
 
 **Legacy migrations**: Archived in `docs/sql/archive/` for reference. Tag `pre-sql-consolidation` marks the last state using incremental migrations.
 
@@ -410,7 +403,7 @@ Default credentials: `user` / `password` (basic auth)
 ❌ **Don't**:
 - Access repositories across module boundaries (use services)
 - Expose entities in REST APIs (use DTOs)
-- Use `ddl-auto: create-drop` in production
+- Use `ddl-auto: create-drop` in production (base default is `validate`)
 - Ignore transaction boundaries for lazy loading
 - Commit files with secrets (.env, credentials.json)
 - Add PostgreSQL-specific features (FTS, pgvector) to entities without updating `essential-postgres-features.sql`
@@ -516,6 +509,6 @@ Avoid framework-reserved names in templates, model attributes, and local vars.
 
 ---
 
-**Last Updated**: 2026-03-14
-**Version**: 0.2.1
+**Last Updated**: 2026-12-16
+**Version**: 0.5.4
 **Project Lead**: Sean
