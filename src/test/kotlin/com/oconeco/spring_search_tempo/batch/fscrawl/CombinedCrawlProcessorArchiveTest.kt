@@ -196,6 +196,10 @@ class CombinedCrawlProcessorArchiveTest {
                 uri = existingArchive.toString()
                 size = existingArchiveSize
                 fsLastModified = existingArchiveMtime
+                // A previously-crawled INDEX file always carries a contentHash (issue #119).
+                // Without one the processor treats the row as freshly promoted from LOCATE
+                // and re-processes it even when mtime/size match.
+                contentHash = "0".repeat(64)
             }
             `when`(fileRepository.findByUriIn(anyCollection())).thenReturn(listOf(existing))
         } else {
