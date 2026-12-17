@@ -69,9 +69,11 @@ class SpringRoleResourceTest : BaseIT() {
     }
 
     @Test
+    @Sql(value = ["/data/springAdminData.sql"])
     fun createSpringRole_success() {
         RestAssured
                 .given()
+                    .auth().preemptive().basic("admin", PASSWORD)
                     .accept(ContentType.JSON)
                     .contentType(ContentType.JSON)
                     .body(readResource("/requests/springRoleDTORequest.json"))
@@ -79,13 +81,15 @@ class SpringRoleResourceTest : BaseIT() {
                     .post("/api/springRoles")
                 .then()
                     .statusCode(HttpStatus.CREATED.value())
-        Assertions.assertEquals(1, springRoleRepository.count())
+        Assertions.assertEquals(2, springRoleRepository.count())
     }
 
     @Test
+    @Sql(value = ["/data/springAdminData.sql"])
     fun createSpringRole_missingField() {
         RestAssured
                 .given()
+                    .auth().preemptive().basic("admin", PASSWORD)
                     .accept(ContentType.JSON)
                     .contentType(ContentType.JSON)
                     .body(readResource("/requests/springRoleDTORequest_missingField.json"))
@@ -99,10 +103,11 @@ class SpringRoleResourceTest : BaseIT() {
     }
 
     @Test
-    @Sql(value = ["/data/springRoleData.sql"])
+    @Sql(value = ["/data/springRoleData.sql", "/data/springAdminData.sql"])
     fun updateSpringRole_success() {
         RestAssured
                 .given()
+                    .auth().preemptive().basic("admin", PASSWORD)
                     .accept(ContentType.JSON)
                     .contentType(ContentType.JSON)
                     .body(readResource("/requests/springRoleDTORequest.json"))
@@ -113,20 +118,21 @@ class SpringRoleResourceTest : BaseIT() {
                     .body("_links.self.href", Matchers.endsWith("/api/springRoles/1700"))
         Assertions.assertEquals("Ullamcorper eget nulla facilisi etiam dignissim diam.",
                 springRoleRepository.findById(1700).orElseThrow().label)
-        Assertions.assertEquals(2, springRoleRepository.count())
+        Assertions.assertEquals(3, springRoleRepository.count())
     }
 
     @Test
-    @Sql(value = ["/data/springRoleData.sql"])
+    @Sql(value = ["/data/springRoleData.sql", "/data/springAdminData.sql"])
     fun deleteSpringRole_success() {
         RestAssured
                 .given()
+                    .auth().preemptive().basic("admin", PASSWORD)
                     .accept(ContentType.JSON)
                 .`when`()
                     .delete("/api/springRoles/1700")
                 .then()
                     .statusCode(HttpStatus.NO_CONTENT.value())
-        Assertions.assertEquals(1, springRoleRepository.count())
+        Assertions.assertEquals(2, springRoleRepository.count())
     }
 
 }
