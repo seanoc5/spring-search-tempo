@@ -21,6 +21,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.context.TestPropertySource
 import java.nio.file.Files
 import java.nio.file.Path
+import org.awaitility.Awaitility
+import java.time.Duration
 
 /**
  * IT for snapshot rotation (issue #105, acceptance criterion `d`).
@@ -76,7 +78,14 @@ class FolderAuditRetentionIT : BaseIT() {
 
         // ── 3 sequential audits ────────────────────────────────────────
         val runIds = (1..3).map {
-            val runId = folderAuditService.startFilesystemAuditRun()
+            // The run row can read COMPLETED a moment before JobExplorer stops
+            // reporting the job as running, so the next launch may be rejected
+            // briefly (same race HiddenGemResolutionIT handles).
+            val runId = Awaitility.await("audit launch")
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(20))
+                .ignoreException(org.springframework.batch.core.repository.JobExecutionAlreadyRunningException::class.java)
+                .until({ folderAuditService.startFilesystemAuditRun() }) { true }
             awaitCompletion(runId)
             runId
         }
@@ -104,15 +113,10 @@ class FolderAuditRetentionIT : BaseIT() {
     }
 
     private fun awaitCompletion(runId: Long, timeoutMs: Long = 30_000) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            val run = folderAuditRunRepository.findById(runId).orElse(null)
-            if (run != null && run.status != FolderAuditRunStatus.RUNNING) {
-                assertThat(run.status).isEqualTo(FolderAuditRunStatus.COMPLETED)
-                return
-            }
-            Thread.sleep(100)
-        }
-        error("Audit runId=$runId did not complete within ${timeoutMs}ms")
+        val run = Awaitility.await("audit run #$runId")
+            .atMost(Duration.ofMillis(timeoutMs))
+            .pollInterval(Duration.ofMillis(20))
+            .until({ folderAuditRunRepository.findById(runId).orElse(null) }) { it != null && it.status != FolderAuditRunStatus.RUNNING }
+        assertThat(run.status).isEqualTo(FolderAuditRunStatus.COMPLETED)
     }
 }

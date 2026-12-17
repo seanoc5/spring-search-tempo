@@ -25,6 +25,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.nio.file.Files
 import java.nio.file.Path
+import org.awaitility.Awaitility
+import java.time.Duration
 
 /**
  * Integration test for the folder-audit REST surface (issue #103).
@@ -104,15 +106,15 @@ class FolderAuditResourceIT : BaseIT() {
         assertThat(runId).isPositive()
 
         // ── Wait for completion ────────────────────────────────────────
-        val deadline = System.currentTimeMillis() + 30_000
-        var status: FolderAuditRunStatus = FolderAuditRunStatus.RUNNING
-        while (System.currentTimeMillis() < deadline) {
-            val run = folderAuditRunRepository.findById(runId).orElse(null)
-            if (run != null && run.status != FolderAuditRunStatus.RUNNING) {
-                status = run.status
-                break
-            }
-            Thread.sleep(100)
+        // A timeout here is reported by the status assertion below, as before.
+        val status: FolderAuditRunStatus = try {
+            Awaitility.await("audit run #$runId")
+                .atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(20))
+                .until({ folderAuditRunRepository.findById(runId).orElse(null) }) { it != null && it.status != FolderAuditRunStatus.RUNNING }
+                .status
+        } catch (e: org.awaitility.core.ConditionTimeoutException) {
+            FolderAuditRunStatus.RUNNING
         }
 
         // ── Assertions ─────────────────────────────────────────────────

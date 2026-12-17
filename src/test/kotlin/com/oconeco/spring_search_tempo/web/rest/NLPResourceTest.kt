@@ -11,6 +11,8 @@ import org.springframework.batch.core.explore.JobExplorer
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpStatus
+import org.awaitility.Awaitility
+import java.time.Duration
 
 /**
  * Integration tests for NLPResource REST API.
@@ -68,14 +70,12 @@ class NLPResourceTest : BaseIT() {
     }
 
     private fun waitForJobToSettle(executionId: Long, timeoutMillis: Long = 30_000) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            val status = jobExplorer.getJobExecution(executionId)?.status
-            if (status != null && status != BatchStatus.STARTING && status != BatchStatus.STARTED) {
-                return
+        Awaitility.await("NLP job execution $executionId")
+            .atMost(Duration.ofMillis(timeoutMillis))
+            .pollInterval(Duration.ofMillis(20))
+            .until {
+                val status = jobExplorer.getJobExecution(executionId)?.status
+                status != null && status != BatchStatus.STARTING && status != BatchStatus.STARTED
             }
-            Thread.sleep(50)
-        }
-        error("NLP job execution $executionId did not finish within ${timeoutMillis}ms")
     }
 }
