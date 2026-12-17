@@ -149,4 +149,52 @@ class ApiTokenResourceTest : BaseIT() {
         // Still exactly one token (the one used), and it was not revoked.
         get(token, "/api/tokens").then().statusCode(HttpStatus.OK.value()).body("$", hasSize<Any>(1))
     }
+
+    @Test
+    fun bearerTokenCannotChangePassword_anyRoute_passwordUnchanged() {
+        val admin = makeUser("tadmin", "ROLE_ADMIN")
+        val victim = makeUser("tuser", "ROLE_USER")
+        val (adminToken, _) = mintToken("tadmin")
+        val (userToken, _) = mintToken("tuser")
+        val bearer = { t: String -> RestAssured.given().auth().none().header("Authorization", "Bearer $t") }
+        val hashOf = { id: Long -> users.findById(id).get().password }
+        val adminHash = hashOf(admin.id!!)
+        val victimHash = hashOf(victim.id!!)
+
+        // REST: an admin token setting another account's password, then its own.
+        bearer(adminToken).contentType(ContentType.JSON)
+            .body("""{"label":"tuser","enabled":true,"password":"Hijacked1!"}""")
+            .put("/api/springUsers/${victim.id}").then().statusCode(HttpStatus.FORBIDDEN.value())
+        bearer(adminToken).contentType(ContentType.JSON)
+            .body("""{"label":"tadmin","enabled":true,"password":"Hijacked1!"}""")
+            .put("/api/springUsers/${admin.id}").then().statusCode(HttpStatus.FORBIDDEN.value())
+        // REST: creating a new account with a password is the same way around.
+        bearer(adminToken).contentType(ContentType.JSON)
+            .body("""{"label":"sneaky","enabled":true,"password":"Hijacked1!"}""")
+            .post("/api/springUsers").then().statusCode(HttpStatus.FORBIDDEN.value())
+        // Web: the profile page and the admin credential form.
+        bearer(userToken).accept(ContentType.HTML).formParam("label", "ignored-by-controller").formParam("password", "Hijacked1!")
+            .post("/profile/edit").then().statusCode(HttpStatus.FORBIDDEN.value())
+        bearer(adminToken).accept(ContentType.HTML)
+            .formParam("newPassword", "Hijacked1!").formParam("confirmPassword", "Hijacked1!")
+            .post("/springUsers/${victim.id}/credential").then().statusCode(HttpStatus.FORBIDDEN.value())
+
+        org.junit.jupiter.api.Assertions.assertEquals(adminHash, hashOf(admin.id!!))
+        org.junit.jupiter.api.Assertions.assertEquals(victimHash, hashOf(victim.id!!))
+        org.junit.jupiter.api.Assertions.assertFalse(users.existsByLabel("sneaky"))
+        // The old password still works, the new one does not, and the token never minted anything.
+        RestAssured.given().auth().preemptive().basic("tuser", PASSWORD)
+            .get("/api/tokens").then().statusCode(HttpStatus.OK.value())
+        RestAssured.given().auth().preemptive().basic("tuser", "Hijacked1!")
+            .get("/api/tokens").then().statusCode(HttpStatus.UNAUTHORIZED.value())
+    }
+
+    @Test
+    fun bearerTokenCanStillUpdateNonCredentialFields() {
+        val admin = makeUser("tadmin", "ROLE_ADMIN")
+        val (token, _) = mintToken("tadmin")
+        RestAssured.given().auth().none().header("Authorization", "Bearer $token")
+            .contentType(ContentType.JSON).body("""{"label":"tadmin","enabled":true,"firstName":"Ada"}""")
+            .put("/api/springUsers/${admin.id}").then().statusCode(HttpStatus.OK.value())
+    }
 }

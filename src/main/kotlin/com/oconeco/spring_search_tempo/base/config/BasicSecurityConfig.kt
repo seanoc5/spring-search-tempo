@@ -108,8 +108,10 @@ class BasicSecurityConfig(
                 .requestMatchers("/css/**", "/js/**", "/images/**", "/webjars/**").permitAll()
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/api/remote-crawl/health").permitAll()
-                // Token management is for a signed-in human only (issue #180): a personal access
-                // token must never mint, list or revoke tokens. Denied here, before the controller,
+                // Token pages are for a signed-in human only (issue #180): a personal access token is
+                // refused (403) on the token pages below, on minting (POST /api/tokens) and on
+                // password/credential changes (SpringUserServiceImpl). It may still list and revoke
+                // tokens (revoke is useful for incident response). The page rules below deny before the controller;
                 // Listed before the broader /system/** rule so it is not shadowed; the admin
                 // variant keeps the ADMIN requirement that /system/** would have applied.
                 .requestMatchers("/profile/tokens/**").access(signedInHumanOnly)
