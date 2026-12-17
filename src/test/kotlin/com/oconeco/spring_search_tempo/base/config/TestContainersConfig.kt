@@ -6,8 +6,8 @@ import org.springframework.context.annotation.Bean
 import org.testcontainers.containers.PostgreSQLContainer
 
 /**
- * Shared test container configuration for PostgreSQL with pgvector extension.
- * This provides a reusable @ServiceConnection container for all test profiles.
+ * Exposes [SharedPostgres] as a @ServiceConnection bean for tests that are not [BaseIT] subclasses.
+ * It is the same container instance BaseIT uses (issue #174), not a second Postgres.
  */
 @TestConfiguration(proxyBeanMethods = false)
 class TestContainersConfig {
@@ -21,11 +21,7 @@ class TestContainersConfig {
         @ServiceConnection
         @Bean
         fun postgresContainer(): PostgreSQLContainer<*> {
-            return PostgreSQLContainer("pgvector/pgvector:pg17").apply {
-                withCommand("postgres", "-c", "max_connections=300")
-                withReuse(true)
-                start()
-            }
+            return SharedPostgres.container
         }
     }
 }

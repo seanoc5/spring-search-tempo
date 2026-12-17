@@ -11,7 +11,6 @@ import org.springframework.test.context.jdbc.Sql
 import org.springframework.test.context.jdbc.SqlConfig
 import org.springframework.test.context.jdbc.SqlMergeMode
 import org.springframework.util.StreamUtils
-import org.testcontainers.containers.PostgreSQLContainer
 
 
 /**
@@ -65,17 +64,11 @@ abstract class BaseIT {
     companion object {
 
         @ServiceConnection
-        val postgreSQLContainer = PostgreSQLContainer("pgvector/pgvector:pg17")
-                .withCommand("postgres", "-c", "max_connections=300")
+        val postgreSQLContainer = SharedPostgres.container
 
         const val LOGIN = "login"
 
         const val PASSWORD = "Bootify!"
-
-        init {
-            postgreSQLContainer.withReuse(true)
-                    .start()
-        }
 
     }
 
