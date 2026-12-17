@@ -26,6 +26,9 @@ class RoleAdminSecurityTest : BaseIT() {
     @Autowired
     lateinit var springRoleRepository: SpringRoleRepository
 
+    @Autowired
+    lateinit var springUserRepository: com.oconeco.spring_search_tempo.base.repos.SpringUserRepository
+
     private fun asUser() = RestAssured.given().auth().preemptive().basic(LOGIN, PASSWORD)
         .accept(ContentType.JSON).contentType(ContentType.JSON)
 
@@ -64,13 +67,16 @@ class RoleAdminSecurityTest : BaseIT() {
         asUser().body(readResource("/requests/springUserDTORequest.json"))
             .post("/api/springUsers").then().statusCode(HttpStatus.FORBIDDEN.value())
         asUser().delete("/api/springUsers/1601").then().statusCode(HttpStatus.FORBIDDEN.value())
+        Assertions.assertEquals(3, springUserRepository.count())
     }
 
     @Test
     @Sql(value = ["/data/springRoleData.sql", "/data/springAdminData.sql"])
     fun user_cannotUseWebRoleAndUserPages() {
-        asUser().post("/springRoles/add").then().statusCode(HttpStatus.FORBIDDEN.value())
-        asUser().post("/springUsers/edit/1600").then().statusCode(HttpStatus.FORBIDDEN.value())
+        // GET avoids the CSRF filter, so a 403 here is the authorization rule, not a missing token.
+        asUser().get("/springRoles/add").then().statusCode(HttpStatus.FORBIDDEN.value())
+        asUser().get("/springUsers/edit/1600").then().statusCode(HttpStatus.FORBIDDEN.value())
+        asAdmin().get("/springRoles/add").then().statusCode(HttpStatus.OK.value())
     }
 
     @Test
