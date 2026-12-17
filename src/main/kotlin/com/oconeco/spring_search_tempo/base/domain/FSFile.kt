@@ -8,6 +8,8 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
+import java.time.OffsetDateTime
+import org.hibernate.annotations.ColumnTransformer
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 
@@ -165,6 +167,34 @@ class FSFile : FSObject() {
     )
     @JdbcTypeCode(SqlTypes.OTHER)
     var ftsVector: ByteArray? = null
+
+    /**
+     * Document-level embedding: L2-normalized mean of this file's chunk embeddings
+     * (issue #168, v1 aggregation; see FileEmbeddingService).
+     *
+     * This mapping exists so Hibernate's schema update creates the `vector(1024)` column in
+     * dev/test; the value is **never hydrated**: Hibernate cannot read a non-null pgvector value
+     * into a FloatArray (it throws, which would break every FSFile load), so the read expression
+     * is forced to NULL. Write and query via native SQL (FSFileRepository.updateDocumentEmbedding,
+     * findNearestFilesByEmbedding).
+     */
+    @Column(name = "embedding", columnDefinition = "vector(1024)", insertable = false, updatable = false)
+    @ColumnTransformer(read = "CAST(NULL AS text)")
+    var embedding: String? = null
+
+    @Column(name = "embedding_generated_at", insertable = false, updatable = false)
+    var embeddingGeneratedAt: OffsetDateTime? = null
+
+    @Column(name = "embedding_model", insertable = false, updatable = false)
+    var embeddingModel: String? = null
+
+    /** Number of chunk embeddings pooled into [embedding]; used for staleness detection. */
+    @Column(name = "embedding_chunk_count", insertable = false, updatable = false)
+    var embeddingChunkCount: Int? = null
+
+    /** max(chunk.embeddingGeneratedAt) when pooled; used for staleness detection. */
+    @Column(name = "embedding_source_at", insertable = false, updatable = false)
+    var embeddingSourceAt: OffsetDateTime? = null
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "fs_folder_id")

@@ -4,6 +4,7 @@ import com.oconeco.spring_search_tempo.base.service.ChunkSearchResult
 import com.oconeco.spring_search_tempo.base.service.FileSearchResult
 import com.oconeco.spring_search_tempo.base.service.FullTextSearchService
 import com.oconeco.spring_search_tempo.base.service.SearchResult
+import com.oconeco.spring_search_tempo.base.service.SemanticFileResult
 import com.oconeco.spring_search_tempo.base.service.SemanticSearchResult
 import com.oconeco.spring_search_tempo.base.service.SemanticSearchService
 import com.oconeco.spring_search_tempo.base.service.SemanticSearchStats
@@ -201,6 +202,29 @@ class SearchResource(
         val results = semanticSearchService.findSimilar(chunkId, effectiveLimit)
         return ResponseEntity.ok(results)
     }
+
+    /**
+     * File-level semantic search (issue #168): K-NN over document embeddings, i.e. the
+     * L2-normalized mean of each file's chunk embeddings. Returns whole files, not chunks.
+     */
+    @GetMapping("/semantic/files", produces = [MediaType.APPLICATION_JSON_VALUE])
+    fun searchSemanticFiles(
+        @RequestParam q: String,
+        @RequestParam(defaultValue = "10") limit: Int,
+        @RequestParam(required = false) maxDistance: Double?
+    ): ResponseEntity<List<SemanticFileResult>> =
+        ResponseEntity.ok(semanticSearchService.searchFiles(q, limit.coerceIn(1, 100), maxDistance))
+
+    /**
+     * "Find similar files": files whose document embedding is nearest to the given file's.
+     * Empty list if the file has no document embedding (yet).
+     */
+    @GetMapping("/semantic/similar-files/{fileId}", produces = [MediaType.APPLICATION_JSON_VALUE])
+    fun findSimilarFiles(
+        @PathVariable fileId: Long,
+        @RequestParam(defaultValue = "10") limit: Int
+    ): ResponseEntity<List<SemanticFileResult>> =
+        ResponseEntity.ok(semanticSearchService.findSimilarFiles(fileId, limit.coerceIn(1, 100)))
 
     /**
      * Get semantic search status and statistics.

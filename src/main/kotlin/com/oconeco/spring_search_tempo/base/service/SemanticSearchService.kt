@@ -37,6 +37,18 @@ interface SemanticSearchService {
     fun findSimilar(chunkId: Long, limit: Int = 10): List<SemanticSearchResult>
 
     /**
+     * File-level semantic search: K-NN over document embeddings (aggregated chunk vectors).
+     * Returns an empty list if the embedding service is unavailable.
+     */
+    fun searchFiles(queryText: String, limit: Int = 10, maxDistance: Double? = null): List<SemanticFileResult>
+
+    /**
+     * Files whose document embedding is closest to the given file's, excluding that file.
+     * Empty when the file has no document embedding yet.
+     */
+    fun findSimilarFiles(fileId: Long, limit: Int = 10): List<SemanticFileResult>
+
+    /**
      * Check if semantic search is available (embedding service running).
      */
     fun isAvailable(): Boolean
@@ -73,6 +85,21 @@ data class SemanticSearchResult(
      * Sanitized for direct rendering via `th:utext`.
      */
     val snippet: String? = null
+)
+
+/**
+ * A file-level semantic match (document embedding K-NN).
+ */
+data class SemanticFileResult(
+    val fileId: Long,
+    val label: String?,
+    val uri: String?,
+    val title: String?,
+    val contentType: String?,
+    /** Cosine distance (0 = identical, 2 = opposite) */
+    val distance: Double,
+    /** Similarity (1 = identical, 0 = orthogonal, -1 = opposite) */
+    val similarity: Double
 )
 
 /**
@@ -140,6 +167,40 @@ class SemanticSearchServiceImpl(
             .map { it.trim() }
             .filter { it.length >= 2 }
             .distinct()
+
+    override fun searchFiles(queryText: String, limit: Int, maxDistance: Double?): List<SemanticFileResult> {
+        if (queryText.isBlank()) return emptyList()
+        val queryEmbedding = try {
+            embeddingService.embed(queryText)
+        } catch (e: EmbeddingUnavailableException) {
+            log.warn("Embedding service unavailable for file semantic search: {}", e.message)
+            return emptyList()
+        }
+        val vec = floatArrayToPgVector(queryEmbedding.embedding)
+        val rows = if (maxDistance != null) {
+            fsFileRepository.findNearestFilesByEmbeddingWithThreshold(vec, maxDistance, limit)
+        } else {
+            fsFileRepository.findNearestFilesByEmbedding(vec, limit)
+        }
+        return rows.map(::toFileResult)
+    }
+
+    override fun findSimilarFiles(fileId: Long, limit: Int): List<SemanticFileResult> =
+        fsFileRepository.findSimilarFilesToFile(fileId, limit).map(::toFileResult)
+
+    /** Row layout: [id, label, uri, title, contentType, distance]. */
+    private fun toFileResult(row: Array<Any?>): SemanticFileResult {
+        val distance = (row[5] as Number).toDouble()
+        return SemanticFileResult(
+            fileId = (row[0] as Number).toLong(),
+            label = row[1] as? String,
+            uri = row[2] as? String,
+            title = row[3] as? String,
+            contentType = row[4] as? String,
+            distance = distance,
+            similarity = 1.0 - (distance / 2.0)
+        )
+    }
 
     override fun isAvailable(): Boolean {
         return try {
