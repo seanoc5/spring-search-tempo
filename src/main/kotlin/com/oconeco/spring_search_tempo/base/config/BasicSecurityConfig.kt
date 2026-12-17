@@ -111,8 +111,8 @@ class BasicSecurityConfig(
                 // Token pages are for a signed-in human only (issue #180): a personal access token is
                 // refused (403) on the token pages below, on minting (POST /api/tokens) and on
                 // password/credential changes (SpringUserServiceImpl). It may still list and revoke
-                // tokens (revoke is useful for incident response). The page rules below deny before the controller;
-                // Listed before the broader /system/** rule so it is not shadowed; the admin
+                // tokens (revoke is useful for incident response). The two page rules below are
+                // listed before the broader /system/** rule so it is not shadowed; the admin
                 // variant keeps the ADMIN requirement that /system/** would have applied.
                 .requestMatchers("/profile/tokens/**").access(signedInHumanOnly)
                 .requestMatchers("/system/tokens/**").access(
