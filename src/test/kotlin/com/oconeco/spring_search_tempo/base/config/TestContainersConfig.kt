@@ -22,6 +22,7 @@ class TestContainersConfig {
         @Bean
         fun postgresContainer(): PostgreSQLContainer<*> {
             return PostgreSQLContainer("pgvector/pgvector:pg17").apply {
+                withCommand("postgres", "-c", "max_connections=300")
                 withReuse(true)
                 start()
             }
