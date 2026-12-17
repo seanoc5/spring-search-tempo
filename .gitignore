@@ -47,3 +47,7 @@ bin/
 /dist/
 /nbdist/
 /.nb-gradle/
+
+# Database backups written by scripts/db/backup.sh
+/backups/
+*.dump
