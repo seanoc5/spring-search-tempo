@@ -505,7 +505,12 @@ class BatchAdminController(
                 // Bookmark import for all enabled profiles
                 jobName == "bookmarkImportJob" -> {
                     // Pick up Chrome/Chromium profiles that appeared since the last run.
-                    chromeProfileService.registerDiscoveredProfiles()
+                    // A failure here must never block the Firefox profiles, so log and continue.
+                    try {
+                        chromeProfileService.registerDiscoveredProfiles()
+                    } catch (e: Exception) {
+                        log.warn("Chrome profile registration failed; continuing with existing profiles: {}", e.message)
+                    }
                     val enabledProfiles = browserProfileService.findEnabled()
                     if (enabledProfiles.isEmpty()) {
                         redirectAttributes.addFlashAttribute("error",

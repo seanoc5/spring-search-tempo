@@ -119,10 +119,13 @@ class ChromeProfileService(
         for (d in discovered) {
             val path = d.profilePath.toAbsolutePath().toString()
             if (browserProfileRepository.existsByProfilePath(path)) continue
+            // Same profile reached via another path (symlink, changed home): uri is unique.
+            val uri = "browserprofile:chrome:${d.flavor}:${d.profileName}"
+            if (browserProfileRepository.findByUri(uri) != null) continue
             val flavorLabel = d.flavor.replaceFirstChar { it.uppercase() }
             browserProfileRepository.save(
                 BrowserProfile().apply {
-                    uri = "browserprofile:chrome:${d.flavor}:${d.profileName}"
+                    this.uri = uri
                     label = "$flavorLabel ${d.profileName}"
                     browserType = BrowserType.CHROME
                     profileName = "${d.flavor}/${d.profileName}"
