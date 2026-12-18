@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpStatus
+import org.springframework.test.context.jdbc.Sql
 
 
 
@@ -79,9 +80,11 @@ class SpringUserResourceTest : BaseIT() {
     }
 
     @Test
+    @Sql(value = ["/data/springAdminData.sql"])
     fun createSpringUser_success() {
         RestAssured
                 .given()
+                    .auth().preemptive().basic("admin", PASSWORD)
                     .accept(ContentType.JSON)
                     .contentType(ContentType.JSON)
                     .body(readResource("/requests/springUserDTORequest.json"))
@@ -89,13 +92,15 @@ class SpringUserResourceTest : BaseIT() {
                     .post("/api/springUsers")
                 .then()
                     .statusCode(HttpStatus.CREATED.value())
-        Assertions.assertEquals(3, springUserRepository.count())  // 2 from springUserData.sql + 1 new
+        Assertions.assertEquals(4, springUserRepository.count())  // 2 from springUserData.sql + admin + 1 new
     }
 
     @Test
+    @Sql(value = ["/data/springAdminData.sql"])
     fun createSpringUser_missingField() {
         RestAssured
                 .given()
+                    .auth().preemptive().basic("admin", PASSWORD)
                     .accept(ContentType.JSON)
                     .contentType(ContentType.JSON)
                     .body(readResource("/requests/springUserDTORequest_missingField.json"))
@@ -109,9 +114,11 @@ class SpringUserResourceTest : BaseIT() {
     }
 
     @Test
+    @Sql(value = ["/data/springAdminData.sql"])
     fun updateSpringUser_success() {
         RestAssured
                 .given()
+                    .auth().preemptive().basic("admin", PASSWORD)
                     .accept(ContentType.JSON)
                     .contentType(ContentType.JSON)
                     .body(readResource("/requests/springUserDTORequest.json"))
@@ -122,19 +129,21 @@ class SpringUserResourceTest : BaseIT() {
                     .body("_links.self.href", Matchers.endsWith("/api/springUsers/1600"))
         Assertions.assertEquals("Pellentesque nec nam aliquam sem. Risus viverra adipiscing at in tellus.",
                 springUserRepository.findById(1600).orElseThrow().firstName)
-        Assertions.assertEquals(2, springUserRepository.count())
+        Assertions.assertEquals(3, springUserRepository.count())
     }
 
     @Test
+    @Sql(value = ["/data/springAdminData.sql"])
     fun deleteSpringUser_success() {
         RestAssured
                 .given()
+                    .auth().preemptive().basic("admin", PASSWORD)
                     .accept(ContentType.JSON)
                 .`when`()
                     .delete("/api/springUsers/1600")
                 .then()
                     .statusCode(HttpStatus.NO_CONTENT.value())
-        Assertions.assertEquals(1, springUserRepository.count())
+        Assertions.assertEquals(2, springUserRepository.count())
     }
 
 }

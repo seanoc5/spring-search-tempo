@@ -2,6 +2,7 @@ package com.oconeco.spring_search_tempo.base.config
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpMethod
 import org.springframework.security.authentication.AuthenticationManager
 import org.springframework.security.config.Customizer
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration
@@ -78,6 +79,10 @@ class BasicSecurityConfig(
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/api/remote-crawl/health").permitAll()
                 // Admin-only endpoints
+                // Role/user management API (issue #196): every write is admin-only, whether the
+                // caller used basic auth or a token. Reads stay open to authenticated users.
+                .requestMatchers(HttpMethod.GET, "/api/springRoles/**", "/api/springUsers/**").authenticated()
+                .requestMatchers("/api/springRoles/**", "/api/springUsers/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/springUsers/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/springRoles/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/system/**").hasAuthority("ROLE_ADMIN")
