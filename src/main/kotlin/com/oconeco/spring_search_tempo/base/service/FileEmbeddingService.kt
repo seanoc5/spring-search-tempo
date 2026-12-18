@@ -31,9 +31,21 @@ interface FileEmbeddingService {
      */
     fun aggregateStale(limit: Int): List<Long>
 
+    /**
+     * One keyset page of [aggregateStale]: considers stale files with id > [afterId].
+     * Each page's query only aggregates the chunks of the files it scans (issue #192).
+     */
+    fun aggregateStalePage(afterId: Long, limit: Int): StalePage
+
     /** Null out document embeddings of files that no longer have any embedded chunk. */
     fun clearOrphans(): Int
 }
+
+/**
+ * Result of one stale-file page. [lastScannedId] is the keyset cursor (null when the page was
+ * empty, i.e. the walk is finished); [recomputed] are the ids whose embedding was written.
+ */
+data class StalePage(val lastScannedId: Long?, val recomputed: List<Long>)
 
 @Service
 class FileEmbeddingServiceImpl(
@@ -61,9 +73,12 @@ class FileEmbeddingServiceImpl(
     }
 
     @Transactional
-    override fun aggregateStale(limit: Int): List<Long> {
-        val ids = fsFileRepository.findFileIdsWithStaleDocumentEmbedding(limit)
-        return ids.filter { aggregateFile(it) }
+    override fun aggregateStale(limit: Int): List<Long> = aggregateStalePage(0L, limit).recomputed
+
+    @Transactional
+    override fun aggregateStalePage(afterId: Long, limit: Int): StalePage {
+        val ids = fsFileRepository.findFileIdsWithStaleDocumentEmbedding(afterId, limit)
+        return StalePage(ids.lastOrNull(), ids.filter { aggregateFile(it) })
     }
 
     @Transactional

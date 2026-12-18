@@ -94,14 +94,16 @@ class EmbeddingProcessingJobConfiguration(
     @Bean
     fun fileEmbeddingAggregationTasklet(): Tasklet = Tasklet { contribution, _ ->
         val cleared = fileEmbeddingService.clearOrphans()
-        val seen = HashSet<Long>()
+        var total = 0L
+        var cursor = 0L
         while (true) {
-            val done = fileEmbeddingService.aggregateStale(FILE_AGGREGATION_PAGE)
-            // Guard: a file that stays stale after being processed must not loop forever.
-            if (done.isEmpty() || !seen.addAll(done)) break
-            contribution.incrementWriteCount(done.size.toLong())
+            // Keyset paging: the cursor always advances, so a file that stays stale cannot loop forever.
+            val page = fileEmbeddingService.aggregateStalePage(cursor, FILE_AGGREGATION_PAGE)
+            cursor = page.lastScannedId ?: break
+            total += page.recomputed.size
+            contribution.incrementWriteCount(page.recomputed.size.toLong())
         }
-        log.info("File embedding aggregation: {} files (re)computed, {} orphans cleared", seen.size, cleared)
+        log.info("File embedding aggregation: {} files (re)computed, {} orphans cleared", total, cleared)
         RepeatStatus.FINISHED
     }
 

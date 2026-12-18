@@ -126,6 +126,20 @@ class FileEmbeddingIT : BaseIT() {
     }
 
     @Test
+    fun `keyset paging walks every stale file once with a page size of one`() {
+        val (a, b, c) = seed()
+        val seen = mutableListOf<Long>()
+        var cursor = 0L
+        while (true) {
+            val page = fileEmbeddingService.aggregateStalePage(cursor, 1)
+            cursor = page.lastScannedId ?: break
+            seen += page.recomputed
+        }
+        assertThat(seen).containsExactly(a.id, b.id, c.id)
+        assertThat(fileEmbeddingService.aggregateStalePage(0L, 100).lastScannedId).isNull()
+    }
+
+    @Test
     fun `a file is recomputed when a chunk embedding is added or refreshed`() {
         val (_, b, _) = seed()
         fileEmbeddingService.aggregateStale(100)
