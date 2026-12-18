@@ -414,7 +414,7 @@ dependencies {
 - [x] `ddl-auto: update` kept only in the `dev` profile (base default is `validate`)
 - [x] `essential-postgres-features.sql` for PostgreSQL-specific features
 - [x] Backup/restore scripts with round-trip verification: `scripts/db/`, [guide](reference/backup-restore.md)
-- [ ] Production deployment scripts (beyond backup/restore)
+- [x] Production deployment: systemd unit + `scripts/deploy.sh` with health-check rollback, [guide](reference/deployment.md)
 
 #### 4.2 Advanced Search UI ✅ COMPLETE (100%)
 - [x] Search suggestions/autocomplete (pg_trgm trigram similarity)
