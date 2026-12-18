@@ -53,7 +53,7 @@ import org.springframework.web.bind.annotation.*
  *
  * Sentiment filter values: POSITIVE, NEGATIVE, NEUTRAL (case-insensitive). The parameter may be
  * repeated or comma-separated (`sentiment=POSITIVE&sentiment=NEUTRAL`, `sentiment=POSITIVE,NEUTRAL`);
- * values are OR-ed. It is applied at chunk level: a file, email or OneDrive item matches when one
+ * values are OR-ed. It is applied at chunk level: a file or OneDrive item matches when one
  * of its chunks has a requested sentiment. Omitting it leaves results unchanged.
  */
 @RestController
@@ -71,8 +71,8 @@ class SearchResource(
      * Results are ranked by relevance using PostgreSQL's ts_rank.
      *
      * With `sentiment`, results are restricted to items having a chunk with one of the given
-     * sentiments (files, emails, OneDrive items and the chunks themselves; bookmarks are excluded
-     * because they have no chunks). Without it the behaviour is unchanged.
+     * sentiments (files, OneDrive items and the chunks themselves, the same sources this
+     * endpoint always searches). Without it the behaviour is unchanged.
      */
     @GetMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
     fun searchAll(
@@ -88,7 +88,8 @@ class SearchResource(
             searchService.searchWithFilters(
                 SearchFilterDTO(
                     query = q,
-                    contentTypes = ContentType.entries.toSet() - ContentType.BOOKMARK,
+                    // Exactly the sources searchAll covers, so the filter only ever narrows.
+                    contentTypes = setOf(ContentType.FILE, ContentType.ONEDRIVE, ContentType.CHUNK),
                     sentiments = sentiments.toSet()
                 ),
                 pageable

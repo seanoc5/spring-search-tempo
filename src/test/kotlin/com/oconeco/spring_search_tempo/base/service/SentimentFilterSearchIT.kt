@@ -5,10 +5,12 @@ import com.oconeco.spring_search_tempo.SpringSearchTempoApplication
 import com.oconeco.spring_search_tempo.base.config.BaseIT
 import com.oconeco.spring_search_tempo.base.domain.AnalysisStatus
 import com.oconeco.spring_search_tempo.base.domain.ContentChunk
+import com.oconeco.spring_search_tempo.base.domain.EmailMessage
 import com.oconeco.spring_search_tempo.base.domain.FSFile
 import com.oconeco.spring_search_tempo.base.domain.Status
 import com.oconeco.spring_search_tempo.base.model.SearchFilterDTO
 import com.oconeco.spring_search_tempo.base.repos.ContentChunkRepository
+import com.oconeco.spring_search_tempo.base.repos.EmailMessageRepository
 import com.oconeco.spring_search_tempo.base.repos.FSFileRepository
 import com.oconeco.spring_search_tempo.web.rest.SearchResource
 import org.assertj.core.api.Assertions.assertThat
@@ -34,6 +36,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
  * - gamma:   one NEUTRAL chunk
  * - delta:   two chunks, POSITIVE and NEGATIVE (a file matches if ANY chunk matches, once)
  * - epsilon: no chunks at all (matches only when no sentiment filter is given)
+ * - one email whose body mentions zebrafish, with one NEGATIVE chunk (the all-content REST search
+ *   never covers emails, so it must not start returning them just because a sentiment is given)
  *
  * No `@Transactional` and no RANDOM_PORT, deliberately: the REST layer is a standalone MockMvc
  * over the real service, so it sees committed rows without adding another Spring context to the
@@ -45,6 +49,7 @@ class SentimentFilterSearchIT : BaseIT() {
 
     @Autowired lateinit var fsFileRepository: FSFileRepository
     @Autowired lateinit var contentChunkRepository: ContentChunkRepository
+    @Autowired lateinit var emailMessageRepository: EmailMessageRepository
     @Autowired lateinit var searchService: FullTextSearchService
 
     private val mockMvc by lazy {
@@ -82,6 +87,24 @@ class SentimentFilterSearchIT : BaseIT() {
         chunk("gamma", 0, "NEUTRAL")
         chunk("delta", 0, "POSITIVE")
         chunk("delta", 1, "NEGATIVE")
+
+        val email = emailMessageRepository.save(EmailMessage().apply {
+            uri = "/it/issue-208/email-1"
+            label = "zebrafish email"
+            messageId = "<issue-208@test>"
+            subject = "zebrafish email"
+            bodyText = "zebrafish email body"
+            status = Status.CURRENT
+            version = 0L
+        })
+        contentChunkRepository.save(ContentChunk().apply {
+            emailMessage = email
+            chunkNumber = 0
+            chunkType = "Paragraph"
+            text = "zebrafish email chunk"
+            sentiment = "NEGATIVE"
+            sentimentScore = 0.5
+        })
     }
 
     private fun chunk(file: String, n: Int, sentiment: String) {
@@ -115,7 +138,7 @@ class SentimentFilterSearchIT : BaseIT() {
         val baseline = search(fileAndChunk, null)
         assertThat(baseline.fileLabels())
             .containsExactly("alpha.txt", "beta.txt", "delta.txt", "epsilon.txt", "gamma.txt")
-        assertThat(baseline.chunkCount()).isEqualTo(5)
+        assertThat(baseline.chunkCount()).isEqualTo(6) // 5 file chunks + 1 email chunk
 
         for (noFilter in listOf(emptySet(), setOf("bogus"), setOf(" "))) {
             val results = search(fileAndChunk, noFilter)
@@ -132,7 +155,7 @@ class SentimentFilterSearchIT : BaseIT() {
         val results = search(fileAndChunk, setOf("NEGATIVE"))
 
         assertThat(results.fileLabels()).containsExactly("beta.txt", "delta.txt")
-        assertThat(results.chunkCount()).isEqualTo(2)
+        assertThat(results.chunkCount()).isEqualTo(3) // beta, delta #1, the email chunk
         assertThat(results.filter { it.sourceTable == "content_chunks" }.map { it.sentiment }).containsOnly("NEGATIVE")
     }
 
@@ -161,13 +184,15 @@ class SentimentFilterSearchIT : BaseIT() {
 
     @Test
     fun `filter works with every source type selected and drops bookmarks`() {
-        // Exercises the email and OneDrive branches' SQL too (no rows, but it must run).
-        assertThat(search(allButBookmarks, setOf("NEGATIVE"))).hasSize(4)
+        // Exercises the email and OneDrive branches' SQL too. 2 files + 1 email + 3 chunks.
+        val negative = search(allButBookmarks, setOf("NEGATIVE"))
+        assertThat(negative).hasSize(6)
+        assertThat(negative.count { it.sourceTable == "email_message" }).isEqualTo(1)
 
         val withBookmarks = searchService.searchWithFilters(
             SearchFilterDTO(query = "zebrafish", sentiments = setOf("NEGATIVE")), page
         )
-        assertThat(withBookmarks.totalElements).isEqualTo(4)
+        assertThat(withBookmarks.totalElements).isEqualTo(6)
 
         val bookmarkOnly = searchService.searchWithFilters(
             SearchFilterDTO(
@@ -178,11 +203,19 @@ class SentimentFilterSearchIT : BaseIT() {
     }
 
     @Test
+    fun `emails match through their own chunks`() {
+        val emailOnly = setOf(ContentType.EMAIL)
+        assertThat(search(emailOnly, null)).hasSize(1)
+        assertThat(search(emailOnly, setOf("NEGATIVE"))).hasSize(1)
+        assertThat(search(emailOnly, setOf("POSITIVE", "NEUTRAL"))).isEmpty()
+    }
+
+    @Test
     fun `chunk search narrows by one or more sentiments and ignores a missing one`() {
-        assertThat(searchService.searchChunks("zebrafish", null, page).totalElements).isEqualTo(5)
-        assertThat(searchService.searchChunks("zebrafish", emptyList(), page).totalElements).isEqualTo(5)
+        assertThat(searchService.searchChunks("zebrafish", null, page).totalElements).isEqualTo(6)
+        assertThat(searchService.searchChunks("zebrafish", emptyList(), page).totalElements).isEqualTo(6)
         assertThat(searchService.searchChunks("zebrafish", listOf("negative"), page).content.map { it.sentiment })
-            .containsExactly("NEGATIVE", "NEGATIVE")
+            .containsExactly("NEGATIVE", "NEGATIVE", "NEGATIVE")
         assertThat(searchService.searchChunks("zebrafish", listOf("POSITIVE", "NEUTRAL"), page).totalElements)
             .isEqualTo(3)
     }
@@ -191,11 +224,15 @@ class SentimentFilterSearchIT : BaseIT() {
 
     @Test
     fun `api search without sentiment is unchanged and with sentiment is narrowed`() {
-        // 5 files + 5 chunks, exactly what searchAll returns today
-        assertThat(getJson("/api/search?q=zebrafish&size=50").read<Int>("$.totalElements")).isEqualTo(10)
+        // 5 files + 6 chunks (incl. the email's), exactly what searchAll returns today.
+        // searchAll never lists emails themselves, and the filtered path must not start to.
+        val unfiltered = getJson("/api/search?q=zebrafish&size=50")
+        assertThat(unfiltered.read<Int>("$.totalElements")).isEqualTo(11)
+        assertThat(unfiltered.read<List<Any>>("$.content[?(@.sourceTable=='email_message')]")).isEmpty()
 
         val negative = getJson("/api/search?q=zebrafish&size=50&sentiment=NEGATIVE")
-        assertThat(negative.read<Int>("$.totalElements")).isEqualTo(4)
+        assertThat(negative.read<Int>("$.totalElements")).isEqualTo(5) // 2 files + 3 chunks
+        assertThat(negative.read<List<Any>>("$.content[?(@.sourceTable=='email_message')]")).isEmpty()
         assertThat(negative.read<List<String>>("$.content[?(@.sourceTable=='fs_file')].label"))
             .containsExactlyInAnyOrder("beta.txt", "delta.txt")
 
@@ -207,15 +244,15 @@ class SentimentFilterSearchIT : BaseIT() {
 
         // an unrecognised value is ignored, i.e. behaves like omitting the parameter
         assertThat(getJson("/api/search?q=zebrafish&size=50&sentiment=bogus").read<Int>("$.totalElements"))
-            .isEqualTo(10)
+            .isEqualTo(11)
     }
 
     @Test
     fun `api chunk search accepts repeated sentiment values`() {
-        assertThat(getJson("/api/search/chunks?q=zebrafish&size=50").read<Int>("$.totalElements")).isEqualTo(5)
+        assertThat(getJson("/api/search/chunks?q=zebrafish&size=50").read<Int>("$.totalElements")).isEqualTo(6)
 
         val json = getJson("/api/search/chunks?q=zebrafish&size=50&sentiment=NEGATIVE&sentiment=NEUTRAL")
-        assertThat(json.read<Int>("$.totalElements")).isEqualTo(3)
+        assertThat(json.read<Int>("$.totalElements")).isEqualTo(4) // beta, delta #1, gamma, the email chunk
         assertThat(json.read<List<String>>("$.content[*].sentiment")).containsOnly("NEGATIVE", "NEUTRAL")
     }
 }
