@@ -215,7 +215,7 @@ Phase 1 foundation is complete. All success criteria met:
 #### 2.5 Sentence Sentiment Analysis ✅ DONE
 - [x] Analyze sentiment per sentence/chunk
 - [x] Store sentiment scores (sentiment, sentimentScore fields)
-- [ ] Filter search by sentiment (REMAINING - UI work)
+- [x] Filter search by sentiment (multi-value `sentiment=` on `/api/search` and `/api/search/chunks`, chunk-level; select on the search page) ✅ 2026-12-17
 - **Completed**: 2025-12-05
 
 #### 2.6 Email Crawling Infrastructure ✅ DONE
