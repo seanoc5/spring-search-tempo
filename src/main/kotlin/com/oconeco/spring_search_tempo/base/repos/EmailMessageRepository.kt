@@ -17,6 +17,18 @@ interface EmailMessageRepository : JpaRepository<EmailMessage, Long> {
 
     fun findByMessageId(messageId: String): EmailMessage?
 
+    /** Light projection of every message in a thread, oldest first (issue #207). */
+    @Query("""
+        SELECT new com.oconeco.spring_search_tempo.base.model.EmailThreadEntryDTO(e.id, e.sentDate, e.fromAddress, e.subject)
+        FROM EmailMessage e
+        WHERE e.threadId = :threadId
+        ORDER BY e.sentDate ASC, e.id ASC
+    """)
+    fun findThreadEntries(threadId: String, pageable: Pageable): List<com.oconeco.spring_search_tempo.base.model.EmailThreadEntryDTO>
+
+    /** Cursor-paged scan for the thread backfill; terminates even if a row stays unthreadable. */
+    fun findByThreadIdIsNullAndIdGreaterThanOrderByIdAsc(id: Long, pageable: Pageable): List<EmailMessage>
+
     fun findByMessageIdIn(messageIds: Collection<String>): List<EmailMessage>
 
     fun findByUri(uri: String): EmailMessage?

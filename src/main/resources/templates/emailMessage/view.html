@@ -86,6 +86,41 @@
         </div>
     </div>
 
+    <!-- Thread panel (issue #207): other messages sharing this message's thread id -->
+    <div class="card mb-4" id="thread-panel" th:if="${!#lists.isEmpty(threadMessages)}">
+        <div class="card-header">
+            <h6 class="mb-0">
+                <i class="bi bi-chat-left-text me-2"></i>[[#{emailMessage.thread.headline}]]
+                <span class="tabular-nums ms-1">([[${#lists.size(threadMessages) + 1}]])</span>
+            </h6>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0 align-middle">
+                <thead>
+                <tr>
+                    <th scope="col">[[#{emailMessage.sentDate.label}]]</th>
+                    <th scope="col">[[#{emailMessage.fromAddress.label}]]</th>
+                    <th scope="col">[[#{emailMessage.subject.label}]]</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="entry : ${threadMessages}">
+                    <td class="text-nowrap tabular-nums">
+                        <span th:if="${entry.sentDate}"
+                              th:text="${#temporals.format(entry.sentDate, 'yyyy-MM-dd HH:mm')}">2024-01-01 10:00</span>
+                        <span th:unless="${entry.sentDate}" class="text-muted">-</span>
+                    </td>
+                    <td class="text-truncate" style="max-width: 18rem;" th:text="${entry.fromAddress ?: '-'}">a@example.com</td>
+                    <td class="text-truncate" style="max-width: 28rem;">
+                        <a th:href="@{/emailMessages/{id}(id=${entry.id})}"
+                           th:text="${entry.subject ?: '(no subject)'}">Subject</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- Email Header Card -->
     <div class="card mb-4">
         <div class="card-header">

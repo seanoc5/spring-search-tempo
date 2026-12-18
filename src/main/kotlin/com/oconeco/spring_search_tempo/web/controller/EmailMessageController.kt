@@ -79,6 +79,7 @@ class EmailMessageController(
         val allTags = emailTagService.findAll()
         model.addAttribute("emailMessage", message)
         model.addAttribute("allTags", allTags)
+        model.addAttribute("threadMessages", emailMessageService.getThreadMessages(id))
         return "emailMessage/view"
     }
 

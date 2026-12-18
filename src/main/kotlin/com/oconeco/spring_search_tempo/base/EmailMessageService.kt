@@ -2,6 +2,7 @@ package com.oconeco.spring_search_tempo.base
 
 import com.oconeco.spring_search_tempo.base.domain.EmailCategory
 import com.oconeco.spring_search_tempo.base.model.EmailMessageDTO
+import com.oconeco.spring_search_tempo.base.model.EmailThreadEntryDTO
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import java.time.OffsetDateTime
@@ -153,5 +154,17 @@ interface EmailMessageService {
      * Get message with tags eagerly loaded.
      */
     fun getWithTags(id: Long): EmailMessageDTO
+
+    /**
+     * Other messages in the same thread as [id] (excluding [id]), oldest first, capped at 200.
+     * Empty when the message has no thread id or is alone in its thread (issue #207).
+     */
+    fun getThreadMessages(id: Long): List<EmailThreadEntryDTO>
+
+    /**
+     * Assigns a thread id to every message that has none (one-off backfill for rows
+     * crawled before issue #207). Safe to re-run. Returns the number of rows updated.
+     */
+    fun backfillThreadIds(batchSize: Int = 500): Int
 
 }

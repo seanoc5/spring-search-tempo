@@ -23,6 +23,7 @@ interface EmailMessageMapper {
     @Mapping(target = "emailAccount", ignore = true)
     @Mapping(target = "emailFolder", ignore = true)
     @Mapping(target = "tags", ignore = true)
+    @Mapping(source = "threadReferences", target = "references")
     fun updateEmailMessageDTO(
         emailMessage: EmailMessage,
         @MappingTarget emailMessageDTO: EmailMessageDTO
@@ -40,6 +41,7 @@ interface EmailMessageMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "emailAccount", ignore = true)
     @Mapping(target = "emailFolder", ignore = true)
+    @Mapping(source = "references", target = "threadReferences")
     fun updateEmailMessage(
         emailMessageDTO: EmailMessageDTO,
         @MappingTarget emailMessage: EmailMessage,
