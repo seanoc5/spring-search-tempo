@@ -53,11 +53,12 @@ interface FullTextSearchService {
      * Search content_chunks with optional sentiment filter.
      *
      * @param query Search query
-     * @param sentiment Optional sentiment filter: "POSITIVE", "NEGATIVE", "NEUTRAL", or null for all
+     * @param sentiments Optional sentiment filter, any of "POSITIVE", "NEGATIVE", "NEUTRAL"
+     *   (case-insensitive, OR semantics); null/empty (or only unrecognised values) means all
      * @param pageable Pagination and sorting parameters
      * @return Page of chunk search results with NLP data
      */
-    fun searchChunks(query: String, sentiment: String?, pageable: Pageable): Page<ChunkSearchResult>
+    fun searchChunks(query: String, sentiments: Collection<String>?, pageable: Pageable): Page<ChunkSearchResult>
 
     /**
      * Search with configurable filters.
@@ -308,13 +309,13 @@ class FullTextSearchServiceImpl(
         return searchChunks(query, null, pageable)
     }
 
-    override fun searchChunks(query: String, sentiment: String?, pageable: Pageable): Page<ChunkSearchResult> {
+    override fun searchChunks(query: String, sentiments: Collection<String>?, pageable: Pageable): Page<ChunkSearchResult> {
         val sanitizedQuery = sanitizeQuery(query)
-        val validSentiment = validateSentiment(sentiment)
+        val validSentiments = SearchFilterDTO.normalizeSentiments(sentiments)
 
-        log.debug("Searching chunks for: {} (sanitized: {}), sentiment: {}", query, sanitizedQuery, validSentiment)
+        log.debug("Searching chunks for: {} (sanitized: {}), sentiments: {}", query, sanitizedQuery, validSentiments)
 
-        val sentimentCondition = if (validSentiment != null) "AND c.sentiment = :sentiment" else ""
+        val sentimentCondition = if (validSentiments.isNotEmpty()) "AND c.sentiment = ANY(:sentiments)" else ""
 
         val sql = """
             SELECT
@@ -353,9 +354,9 @@ class FullTextSearchServiceImpl(
             val countQuery = entityManager.createNativeQuery(countSql)
                 .setParameter("query", sanitizedQuery)
 
-            if (validSentiment != null) {
-                resultsQuery.setParameter("sentiment", validSentiment)
-                countQuery.setParameter("sentiment", validSentiment)
+            if (validSentiments.isNotEmpty()) {
+                resultsQuery.setParameter("sentiments", validSentiments.toTypedArray())
+                countQuery.setParameter("sentiments", validSentiments.toTypedArray())
             }
 
             val results = resultsQuery.resultList
@@ -380,19 +381,9 @@ class FullTextSearchServiceImpl(
             return PageImpl(results, pageable, total)
 
         } catch (e: Exception) {
-            log.error("Error searching chunks for query: {}, sentiment: {}", query, sentiment, e)
+            log.error("Error searching chunks for query: {}, sentiments: {}", query, sentiments, e)
             throw SearchException("Failed to search chunks: ${e.message}", e)
         }
-    }
-
-    /**
-     * Validate sentiment filter value.
-     * @return Validated sentiment or null if invalid/empty
-     */
-    private fun validateSentiment(sentiment: String?): String? {
-        if (sentiment.isNullOrBlank()) return null
-        val normalized = sentiment.uppercase().trim()
-        return if (normalized in listOf("POSITIVE", "NEGATIVE", "NEUTRAL")) normalized else null
     }
 
     /**
@@ -427,10 +418,15 @@ class FullTextSearchServiceImpl(
         val sanitizedQuery = if (hasFreeText) sanitizeQuery(filter.query) else null
 
         log.debug(
-            "Searching with filters: types={}, sentiment={}, category={}, fromDate={}, toDate={}, author={}, tags={}, folder={}",
-            filter.contentTypes, filter.sentiment, filter.emailCategory, filter.fromDate, filter.toDate,
+            "Searching with filters: types={}, sentiments={}, category={}, fromDate={}, toDate={}, author={}, tags={}, folder={}",
+            filter.contentTypes, filter.effectiveSentiments(), filter.emailCategory, filter.fromDate, filter.toDate,
             filter.author, filter.tagFilters, filter.folderFilter
         )
+
+        // Sentiment lives on content chunks only. Bookmarks have none, so they cannot match
+        // an active sentiment filter and are left out of the union (and their parameters unset).
+        val sentimentActive = filter.effectiveSentiments().isNotEmpty()
+        val bookmarksIncluded = filter.includeBookmarks() && !sentimentActive
 
         val sqlParts = mutableListOf<String>()
 
@@ -448,7 +444,7 @@ class FullTextSearchServiceImpl(
         if (hasFreeText && filter.includeChunks()) {
             sqlParts.add(buildChunkSearchSql(filter))
         }
-        if (filter.includeBookmarks()) {
+        if (bookmarksIncluded) {
             sqlParts.add(buildBookmarkSearchSql(filter, hasFreeText))
         }
 
@@ -476,7 +472,7 @@ class FullTextSearchServiceImpl(
         if (hasFreeText && filter.includeChunks()) {
             countParts.add(buildChunkCountSql(filter))
         }
-        if (filter.includeBookmarks()) {
+        if (bookmarksIncluded) {
             countParts.add(buildBookmarkCountSql(filter, hasFreeText))
         }
 
@@ -499,8 +495,8 @@ class FullTextSearchServiceImpl(
             }
 
             // Set optional filter parameters
-            setFilterParameters(resultsQuery, filter)
-            setFilterParameters(countQuery, filter)
+            setFilterParameters(resultsQuery, filter, hasFreeText, bookmarksIncluded)
+            setFilterParameters(countQuery, filter, hasFreeText, bookmarksIncluded)
 
             val results = resultsQuery.resultList.map { row ->
                 val cols = row as Array<*>
@@ -528,15 +524,22 @@ class FullTextSearchServiceImpl(
         }
     }
 
-    private fun setFilterParameters(query: jakarta.persistence.Query, filter: SearchFilterDTO) {
+    private fun setFilterParameters(
+        query: jakarta.persistence.Query,
+        filter: SearchFilterDTO,
+        hasFreeText: Boolean,
+        bookmarksIncluded: Boolean
+    ) {
         if (filter.emailCategory != null && filter.includeEmails()) {
             query.setParameter("category", filter.emailCategory.name)
         }
-        if (filter.sentiment != null && filter.includeChunks()) {
-            val validSentiment = validateSentiment(filter.sentiment)
-            if (validSentiment != null) {
-                query.setParameter("sentiment", validSentiment)
-            }
+        // Every chunk-backed branch (files, emails, OneDrive, chunks) references :sentiments,
+        // but those branches only exist when there is free text.
+        val sentiments = filter.effectiveSentiments()
+        val sentimentBranchPresent = hasFreeText &&
+            (filter.includeFiles() || filter.includeEmails() || filter.includeOneDrive() || filter.includeChunks())
+        if (sentiments.isNotEmpty() && sentimentBranchPresent) {
+            query.setParameter("sentiments", sentiments.toTypedArray())
         }
         if (filter.fromDate != null) {
             query.setParameter("fromDate", filter.fromDate)
@@ -550,10 +553,10 @@ class FullTextSearchServiceImpl(
         if (!filter.entityTypes.isNullOrEmpty() && filter.includeChunks()) {
             query.setParameter("entityTypes", filter.entityTypes.toTypedArray())
         }
-        if (!filter.tagFilters.isNullOrEmpty() && filter.includeBookmarks()) {
+        if (!filter.tagFilters.isNullOrEmpty() && bookmarksIncluded) {
             query.setParameter("bookmarkTags", filter.tagFilters.toTypedArray())
         }
-        if (!filter.folderFilter.isNullOrBlank() && filter.includeBookmarks()) {
+        if (!filter.folderFilter.isNullOrBlank() && bookmarksIncluded) {
             query.setParameter("bookmarkFolder", "%${filter.folderFilter}%")
         }
     }
@@ -563,6 +566,7 @@ class FullTextSearchServiceImpl(
         if (filter.fromDate != null) conditions.add("f.last_modified >= CAST(:fromDate AS DATE)")
         if (filter.toDate != null) conditions.add("f.last_modified <= CAST(:toDate AS DATE)")
         if (filter.author != null) conditions.add("f.author ILIKE :author")
+        if (filter.effectiveSentiments().isNotEmpty()) conditions.add(sentimentExistsCondition("concept_id", "f.id"))
         val extraConditions = if (conditions.isNotEmpty()) "AND ${conditions.joinToString(" AND ")}" else ""
 
         return """
@@ -589,6 +593,7 @@ class FullTextSearchServiceImpl(
         if (filter.fromDate != null) conditions.add("last_modified >= CAST(:fromDate AS DATE)")
         if (filter.toDate != null) conditions.add("last_modified <= CAST(:toDate AS DATE)")
         if (filter.author != null) conditions.add("author ILIKE :author")
+        if (filter.effectiveSentiments().isNotEmpty()) conditions.add(sentimentExistsCondition("concept_id", "fs_file.id"))
         val extraConditions = if (conditions.isNotEmpty()) " AND ${conditions.joinToString(" AND ")}" else ""
         return "SELECT 1 FROM fs_file WHERE fts_vector @@ to_tsquery('english', :query)$extraConditions"
     }
@@ -599,6 +604,7 @@ class FullTextSearchServiceImpl(
         if (filter.fromDate != null) conditions.add("e.received_at >= CAST(:fromDate AS DATE)")
         if (filter.toDate != null) conditions.add("e.received_at <= CAST(:toDate AS DATE)")
         if (filter.author != null) conditions.add("e.sender ILIKE :author")
+        if (filter.effectiveSentiments().isNotEmpty()) conditions.add(sentimentExistsCondition("email_message_id", "e.id"))
         val extraConditions = if (conditions.isNotEmpty()) "AND ${conditions.joinToString(" AND ")}" else ""
 
         return """
@@ -626,6 +632,7 @@ class FullTextSearchServiceImpl(
         if (filter.fromDate != null) conditions.add("received_at >= CAST(:fromDate AS DATE)")
         if (filter.toDate != null) conditions.add("received_at <= CAST(:toDate AS DATE)")
         if (filter.author != null) conditions.add("sender ILIKE :author")
+        if (filter.effectiveSentiments().isNotEmpty()) conditions.add(sentimentExistsCondition("email_message_id", "email_message.id"))
         val extraConditions = if (conditions.isNotEmpty()) " AND ${conditions.joinToString(" AND ")}" else ""
         return "SELECT 1 FROM email_message WHERE fts_vector @@ to_tsquery('english', :query)$extraConditions"
     }
@@ -635,6 +642,7 @@ class FullTextSearchServiceImpl(
         if (filter.fromDate != null) conditions.add("odi.last_modified_date_time >= CAST(:fromDate AS DATE)")
         if (filter.toDate != null) conditions.add("odi.last_modified_date_time <= CAST(:toDate AS DATE)")
         if (filter.author != null) conditions.add("odi.created_by ILIKE :author")
+        if (filter.effectiveSentiments().isNotEmpty()) conditions.add(sentimentExistsCondition("one_drive_item_id", "odi.id"))
         val extraConditions = if (conditions.isNotEmpty()) "AND ${conditions.joinToString(" AND ")}" else ""
 
         return """
@@ -662,14 +670,14 @@ class FullTextSearchServiceImpl(
         if (filter.fromDate != null) conditions.add("last_modified_date_time >= CAST(:fromDate AS DATE)")
         if (filter.toDate != null) conditions.add("last_modified_date_time <= CAST(:toDate AS DATE)")
         if (filter.author != null) conditions.add("created_by ILIKE :author")
+        if (filter.effectiveSentiments().isNotEmpty()) conditions.add(sentimentExistsCondition("one_drive_item_id", "one_drive_item.id"))
         val extraConditions = if (conditions.isNotEmpty()) " AND ${conditions.joinToString(" AND ")}" else ""
         return "SELECT 1 FROM one_drive_item WHERE fts_vector @@ to_tsquery('english', :query) AND is_deleted = false$extraConditions"
     }
 
     private fun buildChunkSearchSql(filter: SearchFilterDTO): String {
-        val validSentiment = validateSentiment(filter.sentiment)
         val conditions = mutableListOf<String>()
-        if (validSentiment != null) conditions.add("c.sentiment = :sentiment")
+        if (filter.effectiveSentiments().isNotEmpty()) conditions.add("c.sentiment = ANY(:sentiments)")
         // Entity type filtering using JSONB
         if (!filter.entityTypes.isNullOrEmpty()) {
             conditions.add(buildEntityTypeCondition("c"))
@@ -699,9 +707,8 @@ class FullTextSearchServiceImpl(
     }
 
     private fun buildChunkCountSql(filter: SearchFilterDTO): String {
-        val validSentiment = validateSentiment(filter.sentiment)
         val conditions = mutableListOf<String>()
-        if (validSentiment != null) conditions.add("sentiment = :sentiment")
+        if (filter.effectiveSentiments().isNotEmpty()) conditions.add("sentiment = ANY(:sentiments)")
         if (!filter.entityTypes.isNullOrEmpty()) {
             conditions.add(buildEntityTypeCondition(""))
         }
@@ -780,6 +787,16 @@ class FullTextSearchServiceImpl(
         }
         return conditions
     }
+
+    /**
+     * Chunk-level sentiment condition for parents that own chunks (files, emails, OneDrive items):
+     * the parent matches when at least one of its chunks has one of `:sentiments`.
+     *
+     * @param chunkFkColumn the content_chunks column pointing at the parent (e.g. `concept_id`)
+     * @param parentIdRef   the parent id as referenced from the enclosing query (e.g. `f.id`)
+     */
+    private fun sentimentExistsCondition(chunkFkColumn: String, parentIdRef: String): String =
+        "EXISTS (SELECT 1 FROM content_chunks sc WHERE sc.$chunkFkColumn = $parentIdRef AND sc.sentiment = ANY(:sentiments))"
 
     /**
      * Build SQL condition for entity type filtering.

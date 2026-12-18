@@ -20,10 +20,13 @@ data class SearchFilterDTO(
     val contentTypes: Set<ContentType> = ContentType.entries.toSet(),
 
     /**
-     * Optional sentiment filter for chunks.
-     * Values: "POSITIVE", "NEGATIVE", "NEUTRAL", or null for all.
+     * Optional sentiment filter, one or more of POSITIVE / NEGATIVE / NEUTRAL (OR semantics).
+     * Applied at chunk level: a chunk, or a file/email/OneDrive item that owns at least one
+     * chunk, matches when a chunk carries one of these sentiments. Bookmarks have no chunks,
+     * so they are excluded while this filter is active. Null or empty means no filtering;
+     * unrecognised values are ignored (see [normalizeSentiments]).
      */
-    val sentiment: String? = null,
+    val sentiments: Set<String>? = null,
 
     /**
      * Optional email category filter.
@@ -92,4 +95,22 @@ data class SearchFilterDTO(
      * Check if browser bookmark results should be included.
      */
     fun includeBookmarks(): Boolean = ContentType.BOOKMARK in contentTypes
+
+    /**
+     * Valid, upper-cased sentiments from [sentiments]; empty when the filter is inactive.
+     */
+    fun effectiveSentiments(): List<String> = normalizeSentiments(sentiments)
+
+    companion object {
+        val VALID_SENTIMENTS = listOf("POSITIVE", "NEGATIVE", "NEUTRAL")
+
+        /**
+         * Trim, upper-case, de-duplicate and drop anything that is not a known sentiment.
+         */
+        fun normalizeSentiments(values: Collection<String>?): List<String> =
+            values.orEmpty()
+                .map { it.trim().uppercase() }
+                .filter { it in VALID_SENTIMENTS }
+                .distinct()
+    }
 }

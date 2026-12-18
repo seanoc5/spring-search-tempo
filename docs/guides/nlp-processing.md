@@ -316,6 +316,13 @@ curl "http://localhost:8086/api/search/chunks?q=crisis&sentiment=NEGATIVE"
 # Search for "growth" in POSITIVE sentiment chunks
 curl "http://localhost:8086/api/search/chunks?q=growth&sentiment=POSITIVE"
 
+# Several sentiments (OR): repeat the parameter or comma-separate
+curl "http://localhost:8086/api/search/chunks?q=growth&sentiment=POSITIVE&sentiment=NEUTRAL"
+
+# Whole-corpus search: files, emails and OneDrive items match when ANY of their
+# chunks has one of the sentiments; bookmarks (no chunks) are excluded
+curl "http://localhost:8086/api/search?q=crisis&sentiment=NEGATIVE"
+
 # Search without sentiment filter (all results)
 curl "http://localhost:8086/api/search/chunks?q=growth"
 ```

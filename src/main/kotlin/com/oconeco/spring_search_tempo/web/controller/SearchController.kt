@@ -40,7 +40,7 @@ class SearchController(
     fun search(
         @RequestParam(required = false) q: String?,
         @RequestParam(required = false) types: List<String>?,
-        @RequestParam(required = false) sentiment: String?,
+        @RequestParam(required = false) sentiment: List<String>?,
         @RequestParam(required = false) category: String?,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) fromDate: LocalDate?,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) toDate: LocalDate?,
@@ -116,7 +116,8 @@ class SearchController(
         model.addAttribute("allEntityTypes", COMMON_ENTITY_TYPES)
 
         // Pass other filter values to the view
-        model.addAttribute("selectedSentiment", sentiment ?: "")
+        val selectedSentiments = SearchFilterDTO.normalizeSentiments(sentiment)
+        model.addAttribute("selectedSentiments", selectedSentiments)
         model.addAttribute("selectedFromDate", fromDate?.toString() ?: "")
         model.addAttribute("selectedToDate", toDate?.toString() ?: "")
         model.addAttribute("selectedAuthor", author ?: "")
@@ -132,7 +133,7 @@ class SearchController(
                 val filter = SearchFilterDTO(
                     query = parsed.residualQuery,
                     contentTypes = contentTypes,
-                    sentiment = sentiment,
+                    sentiments = selectedSentiments.toSet(),
                     emailCategory = emailCategory,
                     fromDate = fromDate,
                     toDate = toDate,
@@ -201,7 +202,7 @@ class SearchController(
         if (!q.isNullOrBlank()) {
             try {
                 val pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "rank"))
-                val results = searchService.searchChunks(q, sentiment, pageable)
+                val results = searchService.searchChunks(q, sentiment?.let { listOf(it) }, pageable)
 
                 model.addAttribute("results", results)
                 model.addAttribute("totalResults", results.totalElements)

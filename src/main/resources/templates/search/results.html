@@ -165,11 +165,11 @@
 
                             <!-- Sentiment Filter (for chunks) -->
                             <div class="col-auto">
-                                <select name="sentiment" class="form-select form-select-sm">
-                                    <option value="" th:selected="${selectedSentiment == ''}">Any sentiment</option>
-                                    <option value="POSITIVE" th:selected="${selectedSentiment == 'POSITIVE'}">Positive</option>
-                                    <option value="NEGATIVE" th:selected="${selectedSentiment == 'NEGATIVE'}">Negative</option>
-                                    <option value="NEUTRAL" th:selected="${selectedSentiment == 'NEUTRAL'}">Neutral</option>
+                                <select name="sentiment" class="form-select form-select-sm" aria-label="Sentiment">
+                                    <option value="" th:selected="${selectedSentiments.isEmpty()}">Any sentiment</option>
+                                    <option value="POSITIVE" th:selected="${selectedSentiments.contains('POSITIVE')}">Positive</option>
+                                    <option value="NEGATIVE" th:selected="${selectedSentiments.contains('NEGATIVE')}">Negative</option>
+                                    <option value="NEUTRAL" th:selected="${selectedSentiments.contains('NEUTRAL')}">Neutral</option>
                                 </select>
                             </div>
 
@@ -376,7 +376,7 @@
                 <!-- Pagination (preserves all filter parameters) -->
                 <div th:if="${results.totalPages > 1}" class="d-flex justify-content-between align-items-center">
                     <a th:if="${results.hasPrevious()}"
-                       th:href="@{/search(q=${query}, types=${selectedTypes}, sentiment=${selectedSentiment}, category=${selectedCategory}, tags=${selectedTagFilters}, folder=${selectedFolderFilter}, page=${results.number - 1}, size=${results.size})}"
+                       th:href="@{/search(q=${query}, types=${selectedTypes}, sentiment=${selectedSentiments}, category=${selectedCategory}, tags=${selectedTagFilters}, folder=${selectedFolderFilter}, page=${results.number - 1}, size=${results.size})}"
                        class="btn btn-outline-secondary">
                         <i class="bi bi-chevron-left me-1"></i>Previous
                     </a>
@@ -385,7 +385,7 @@
                         Page [[${results.number + 1}]] of [[${results.totalPages}]]
                     </span>
                     <a th:if="${results.hasNext()}"
-                       th:href="@{/search(q=${query}, types=${selectedTypes}, sentiment=${selectedSentiment}, category=${selectedCategory}, tags=${selectedTagFilters}, folder=${selectedFolderFilter}, page=${results.number + 1}, size=${results.size})}"
+                       th:href="@{/search(q=${query}, types=${selectedTypes}, sentiment=${selectedSentiments}, category=${selectedCategory}, tags=${selectedTagFilters}, folder=${selectedFolderFilter}, page=${results.number + 1}, size=${results.size})}"
                        class="btn btn-outline-secondary">
                         Next<i class="bi bi-chevron-right ms-1"></i>
                     </a>

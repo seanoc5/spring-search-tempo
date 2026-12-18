@@ -1,6 +1,8 @@
 package com.oconeco.spring_search_tempo.web.rest
 
+import com.oconeco.spring_search_tempo.base.model.SearchFilterDTO
 import com.oconeco.spring_search_tempo.base.service.ChunkSearchResult
+import com.oconeco.spring_search_tempo.base.service.ContentType
 import com.oconeco.spring_search_tempo.base.service.FileSearchResult
 import com.oconeco.spring_search_tempo.base.service.FullTextSearchService
 import com.oconeco.spring_search_tempo.base.service.SearchResult
@@ -31,7 +33,7 @@ import org.springframework.web.bind.annotation.*
  * - pgvector semantic search (embedding-based similarity)
  *
  * Full-Text Search Endpoints:
- * - GET /api/search?q={query} - Search all content (files + chunks)
+ * - GET /api/search?q={query}&sentiment={filter} - Search all content (files + chunks)
  * - GET /api/search/files?q={query} - Search files only
  * - GET /api/search/chunks?q={query}&sentiment={filter} - Search chunks with sentiment filter
  * - GET /api/search/suggest?q={query} - Get search suggestions (future)
@@ -49,7 +51,10 @@ import org.springframework.web.bind.annotation.*
  * - NOT operator: "spring & !java"
  * - Phrase search: "\"exact phrase\""
  *
- * Sentiment filter values: POSITIVE, NEGATIVE, NEUTRAL (case-insensitive)
+ * Sentiment filter values: POSITIVE, NEGATIVE, NEUTRAL (case-insensitive). The parameter may be
+ * repeated or comma-separated (`sentiment=POSITIVE&sentiment=NEUTRAL`, `sentiment=POSITIVE,NEUTRAL`);
+ * values are OR-ed. It is applied at chunk level: a file or OneDrive item matches when one
+ * of its chunks has a requested sentiment. Omitting it leaves results unchanged.
  */
 @RestController
 @RequestMapping("/api/search")
@@ -64,14 +69,32 @@ class SearchResource(
     /**
      * Search across all indexed files and content chunks.
      * Results are ranked by relevance using PostgreSQL's ts_rank.
+     *
+     * With `sentiment`, results are restricted to items having a chunk with one of the given
+     * sentiments (files, OneDrive items and the chunks themselves, the same sources this
+     * endpoint always searches). Without it the behaviour is unchanged.
      */
     @GetMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
     fun searchAll(
         @RequestParam q: String,
+        @RequestParam(required = false) sentiment: List<String>?,
         @PageableDefault(size = 20, sort = ["rank"], direction = Sort.Direction.DESC)
         pageable: Pageable
     ): ResponseEntity<Page<SearchResult>> {
-        val results = searchService.searchAll(q, pageable)
+        val sentiments = SearchFilterDTO.normalizeSentiments(sentiment)
+        val results = if (sentiments.isEmpty()) {
+            searchService.searchAll(q, pageable)
+        } else {
+            searchService.searchWithFilters(
+                SearchFilterDTO(
+                    query = q,
+                    // Exactly the sources searchAll covers, so the filter only ever narrows.
+                    contentTypes = setOf(ContentType.FILE, ContentType.ONEDRIVE, ContentType.CHUNK),
+                    sentiments = sentiments.toSet()
+                ),
+                pageable
+            )
+        }
         return ResponseEntity.ok(results)
     }
 
@@ -100,13 +123,13 @@ class SearchResource(
      * - Optional sentiment filter to narrow results
      *
      * @param q Search query
-     * @param sentiment Optional filter: POSITIVE, NEGATIVE, NEUTRAL (case-insensitive)
+     * @param sentiment Optional filter, one or more of POSITIVE, NEGATIVE, NEUTRAL (case-insensitive, OR-ed)
      * @param pageable Pagination parameters
      */
     @GetMapping("/chunks", produces = [MediaType.APPLICATION_JSON_VALUE])
     fun searchChunks(
         @RequestParam q: String,
-        @RequestParam(required = false) sentiment: String?,
+        @RequestParam(required = false) sentiment: List<String>?,
         @PageableDefault(size = 20, sort = ["rank"], direction = Sort.Direction.DESC)
         pageable: Pageable
     ): ResponseEntity<Page<ChunkSearchResult>> {
