@@ -35,6 +35,11 @@ jobs:
       - name: Set up Gradle (with cache)
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Deploy script lint and rollback test
+        run: |
+          shellcheck -x scripts/deploy.sh scripts/test-deploy.sh
+          scripts/test-deploy.sh
+
       - name: Run tests
         run: ./gradlew test
 

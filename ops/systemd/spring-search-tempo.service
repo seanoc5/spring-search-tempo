@@ -1,0 +1,34 @@
+# Spring Search Tempo - systemd unit (install steps: docs/reference/deployment.md)
+#
+# Runs the boot jar that scripts/deploy.sh publishes behind the "current"
+# symlink, as the account whose files get indexed (the crawl paths are
+# ${user.home}/..., and Firefox/Chrome profiles are read from that home; a
+# dedicated system user would index nothing useful). The install step replaces
+# @APP_USER@. Secrets (DB credentials) come
+# from /etc/spring-search-tempo/env, never from this file.
+[Unit]
+Description=Spring Search Tempo
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=@APP_USER@
+Group=@APP_GROUP@
+WorkingDirectory=/opt/spring-search-tempo
+EnvironmentFile=/etc/spring-search-tempo/env
+# "current" is a symlink to releases/<version>; deploy.sh swaps it atomically.
+ExecStart=/usr/bin/java -jar /opt/spring-search-tempo/current/spring-search-tempo.jar
+Restart=on-failure
+RestartSec=10
+# Spring Boot exits with 143 on SIGTERM; that is a clean stop.
+SuccessExitStatus=143
+TimeoutStopSec=60
+
+# Hardening that does not interfere with crawling the filesystem read-only.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
