@@ -33,6 +33,12 @@ spring:
 
 # Test crawl configurations (mimics production configs for integration tests)
 app:
+  # See application-it.yml (issue #221): no async job chaining by default in tests.
+  nlp:
+    auto-trigger: false
+  browser:
+    history:
+      auto-trigger: false
   crawl:
     crawls:
       - name: "USER_DOCUMENTS"

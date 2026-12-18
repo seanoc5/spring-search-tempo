@@ -1,4 +1,14 @@
 app:
+  # Async job chaining is off by default in tests (issue #221). With NLP
+  # auto-trigger on, a crawl-driven IT in a cached Spring context can leave an
+  # NLP job writing content_chunks while the next test's per-test TRUNCATE (see
+  # clearAll.sql) waits for AccessExclusiveLock => Postgres "deadlock detected".
+  # Tests that assert auto-trigger behaviour opt back in via @TestPropertySource.
+  nlp:
+    auto-trigger: false
+  browser:
+    history:
+      auto-trigger: false
   onedrive:
     # 32-byte AES key (Base64) — deterministic for tests only; rotate in prod.
     token-encryption-key: "MDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUY="

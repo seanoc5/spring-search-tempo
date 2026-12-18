@@ -20,6 +20,7 @@ import org.springframework.batch.core.repository.JobRepository
 import org.springframework.core.task.SyncTaskExecutor
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.TestPropertySource
 import java.nio.file.Path
 
 
@@ -32,6 +33,8 @@ import java.nio.file.Path
     classes = [SpringSearchTempoApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT
 )
+// Test profiles disable history auto-trigger (issue #221); this test asserts the chained sync.
+@TestPropertySource(properties = ["app.browser.history.auto-trigger=true"])
 class ChromeImportIT : BaseIT() {
 
     @TempDir

@@ -43,9 +43,29 @@ interface FileEmbeddingService {
 
 /**
  * Result of one stale-file page. [lastScannedId] is the keyset cursor (null when the page was
- * empty, i.e. the walk is finished); [recomputed] are the ids whose embedding was written.
+ * empty, i.e. the walk is finished); [scannedCount] is how many stale files the page examined
+ * (fewer than the requested limit means no more pages); [recomputed] are the ids whose embedding
+ * was written.
  */
-data class StalePage(val lastScannedId: Long?, val recomputed: List<Long>)
+data class StalePage(val lastScannedId: Long?, val recomputed: List<Long>, val scannedCount: Int = 0)
+
+/**
+ * Walks every stale file page by page, stopping after the first short page so no empty tail
+ * query is issued. Returns the total number of files recomputed.
+ */
+fun FileEmbeddingService.aggregateAllStale(pageSize: Int, onPage: (StalePage) -> Unit = {}): Long {
+    var total = 0L
+    var cursor = 0L
+    while (true) {
+        // Keyset paging: the cursor always advances, so a file that stays stale cannot loop forever.
+        val page = aggregateStalePage(cursor, pageSize)
+        cursor = page.lastScannedId ?: break
+        total += page.recomputed.size
+        onPage(page)
+        if (page.scannedCount < pageSize) break
+    }
+    return total
+}
 
 @Service
 class FileEmbeddingServiceImpl(
@@ -78,7 +98,7 @@ class FileEmbeddingServiceImpl(
     @Transactional
     override fun aggregateStalePage(afterId: Long, limit: Int): StalePage {
         val ids = fsFileRepository.findFileIdsWithStaleDocumentEmbedding(afterId, limit)
-        return StalePage(ids.lastOrNull(), ids.filter { aggregateFile(it) })
+        return StalePage(ids.lastOrNull(), ids.filter { aggregateFile(it) }, ids.size)
     }
 
     @Transactional

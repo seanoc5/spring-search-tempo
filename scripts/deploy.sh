@@ -160,8 +160,12 @@ if (( DRY_RUN )); then
     log "[dry-run] poll $HEALTH_URL every ${HEALTH_INTERVAL}s until status is UP"
     log "[dry-run] on failure: current -> ${PREVIOUS:-<nothing to roll back to>}, restart $SERVICE, exit 1"
 else
+    # A failed restart skips the health wait: the app never started, so
+    # "UNHEALTHY" would point at the app instead of systemd.
     if (( ! RESTART_OK )) || ! wait_healthy; then
-        log "UNHEALTHY: $HEALTH_URL did not report UP within ${HEALTH_TIMEOUT}s" >&2
+        if (( RESTART_OK )); then
+            log "UNHEALTHY: $HEALTH_URL did not report UP within ${HEALTH_TIMEOUT}s" >&2
+        fi
         if [[ -z "$PREVIOUS" ]]; then
             die "no previous release to roll back to; $VERSION is still current. Inspect: journalctl -u $SERVICE" 1
         fi

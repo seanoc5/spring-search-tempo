@@ -11,6 +11,7 @@ import org.springframework.batch.core.explore.JobExplorer
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpStatus
+import org.springframework.test.context.TestPropertySource
 import org.awaitility.Awaitility
 import java.time.Duration
 
@@ -25,6 +26,8 @@ import java.time.Duration
     classes = [SpringSearchTempoApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT
 )
+// Test profiles disable auto-trigger (issue #221); this test asserts the flag is reported.
+@TestPropertySource(properties = ["app.nlp.auto-trigger=true"])
 class NLPResourceTest : BaseIT() {
 
     @Autowired
