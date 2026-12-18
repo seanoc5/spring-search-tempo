@@ -6,6 +6,7 @@ import com.oconeco.spring_search_tempo.base.domain.EmailMessage
 import com.oconeco.spring_search_tempo.base.domain.FetchStatus
 import java.time.OffsetDateTime
 import com.oconeco.spring_search_tempo.base.model.EmailMessageDTO
+import com.oconeco.spring_search_tempo.base.model.EmailThreadEntryDTO
 import com.oconeco.spring_search_tempo.base.repos.EmailAccountRepository
 import com.oconeco.spring_search_tempo.base.repos.EmailFolderRepository
 import com.oconeco.spring_search_tempo.base.repos.EmailMessageRepository
@@ -52,6 +53,9 @@ class EmailMessageServiceImpl(
          */
         private const val WRITE_GUARD_SAFETY_MULTIPLIER = 5L
 
+        private const val THREAD_PANEL_LIMIT = 200
+        private const val MAX_THREAD_HOPS = 50
+
         private const val TRUNCATION_MARKER_FMT =
             "\n…[truncated: %d chars; full content in chunks]"
     }
@@ -81,12 +85,14 @@ class EmailMessageServiceImpl(
             emailAccountRepository,
             emailFolderRepository
         )
+        assignThreadId(emailMessage, emptyMap())
         return emailMessageRepository.save(emailMessage).id!!
     }
 
     override fun createBulk(dtos: List<EmailMessageDTO>): List<Long> {
         if (dtos.isEmpty()) return emptyList()
 
+        val inBatch = HashMap<String, EmailMessage>()
         val entities = dtos.map { dto ->
             val entity = EmailMessage()
             emailMessageMapper.updateEmailMessage(
@@ -95,6 +101,8 @@ class EmailMessageServiceImpl(
                 emailAccountRepository,
                 emailFolderRepository
             )
+            assignThreadId(entity, inBatch)
+            entity.messageId?.let { inBatch[it] = entity }
             entity
         }
         return emailMessageRepository.saveAll(entities).mapNotNull { it.id }
@@ -109,6 +117,7 @@ class EmailMessageServiceImpl(
             emailAccountRepository,
             emailFolderRepository
         )
+        assignThreadId(emailMessage, emptyMap())
         emailMessageRepository.save(emailMessage)
     }
 
@@ -345,6 +354,62 @@ class EmailMessageServiceImpl(
         val dto = emailMessageMapper.updateEmailMessageDTO(message, EmailMessageDTO())
         dto.tagIds = message.tags.mapNotNull { it.id }.toMutableList()
         return dto
+    }
+
+    override fun getThreadMessages(id: Long): List<EmailThreadEntryDTO> {
+        val threadId = emailMessageRepository.findById(id).orElseThrow { NotFoundException() }.threadId
+        if (threadId.isNullOrBlank()) return emptyList()
+        return emailMessageRepository.findThreadEntries(threadId, PageRequest.of(0, THREAD_PANEL_LIMIT))
+            .filter { it.id != id }
+    }
+
+    @Transactional
+    override fun backfillThreadIds(batchSize: Int): Int {
+        var updated = 0
+        var lastId = 0L
+        while (true) {
+            val batch = emailMessageRepository.findByThreadIdIsNullAndIdGreaterThanOrderByIdAsc(
+                lastId, PageRequest.of(0, batchSize)
+            )
+            if (batch.isEmpty()) break
+            val changed = batch.filter { assignThreadId(it, emptyMap()) }
+            if (changed.isNotEmpty()) emailMessageRepository.saveAll(changed)
+            updated += changed.size
+            lastId = batch.last().id!!
+        }
+        log.info("Email thread backfill: {} messages assigned a thread id", updated)
+        return updated
+    }
+
+    /**
+     * Sets [message].threadId when empty. References give the root directly; with only an
+     * In-Reply-To we follow the parent chain through already-stored messages ([known] covers
+     * not-yet-saved siblings of the same batch) so a reply-to-reply lands on the real root.
+     * @return true when a thread id was assigned
+     */
+    private fun assignThreadId(message: EmailMessage, known: Map<String, EmailMessage>): Boolean {
+        if (!message.threadId.isNullOrBlank()) return false
+        val participants = listOf(message.fromAddress, message.toAddresses)
+        var threadId = EmailThreading.computeThreadId(
+            message.messageId, message.inReplyTo, message.threadReferences, message.subject, participants
+        )
+        val hasReferences = EmailThreading.parseReferences(message.threadReferences).isNotEmpty()
+        if (!hasReferences) {
+            var current = EmailThreading.firstId(message.inReplyTo)
+            var hops = 0
+            while (current != null && hops++ < MAX_THREAD_HOPS) {
+                val parent = known[current] ?: emailMessageRepository.findByMessageId(current) ?: break
+                if (!parent.threadId.isNullOrBlank()) { threadId = parent.threadId; break }
+                val up = EmailThreading.parseReferences(parent.threadReferences).firstOrNull()
+                    ?: EmailThreading.firstId(parent.inReplyTo)
+                if (up == null || up == current) { threadId = current; break }
+                current = up
+                threadId = current
+            }
+        }
+        if (threadId == null) return false
+        message.threadId = threadId
+        return true
     }
 
 }

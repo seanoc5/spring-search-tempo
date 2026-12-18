@@ -100,6 +100,15 @@ class LargeBodyTruncationResource(
             )
         )
     }
+
+    /** One-off: give pre-#207 email messages a thread id. Re-runnable. */
+    @PostMapping("/backfill-email-threads")
+    fun backfillEmailThreads(
+        @RequestParam(name = "batchSize", defaultValue = "500") batchSize: Int
+    ): ResponseEntity<Map<String, Any>> {
+        val updated = emailMessageService.backfillThreadIds(batchSize.coerceIn(1, 5000))
+        return ResponseEntity.ok(mapOf("messagesThreaded" to updated))
+    }
 }
 
 data class TruncationResponse(
