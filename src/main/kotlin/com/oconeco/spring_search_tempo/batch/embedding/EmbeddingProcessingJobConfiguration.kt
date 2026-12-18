@@ -7,6 +7,7 @@ import com.oconeco.spring_search_tempo.base.repos.ContentChunkRepository
 import com.oconeco.spring_search_tempo.base.service.ContentChunkMapper
 import com.oconeco.spring_search_tempo.base.service.EmbeddingService
 import com.oconeco.spring_search_tempo.base.service.FileEmbeddingService
+import com.oconeco.spring_search_tempo.base.service.aggregateAllStale
 import com.oconeco.spring_search_tempo.batch.config.JobExecutionAdvisoryLockListener
 import org.slf4j.LoggerFactory
 import org.springframework.batch.core.Job
@@ -94,14 +95,8 @@ class EmbeddingProcessingJobConfiguration(
     @Bean
     fun fileEmbeddingAggregationTasklet(): Tasklet = Tasklet { contribution, _ ->
         val cleared = fileEmbeddingService.clearOrphans()
-        var total = 0L
-        var cursor = 0L
-        while (true) {
-            // Keyset paging: the cursor always advances, so a file that stays stale cannot loop forever.
-            val page = fileEmbeddingService.aggregateStalePage(cursor, FILE_AGGREGATION_PAGE)
-            cursor = page.lastScannedId ?: break
-            total += page.recomputed.size
-            contribution.incrementWriteCount(page.recomputed.size.toLong())
+        val total = fileEmbeddingService.aggregateAllStale(FILE_AGGREGATION_PAGE) {
+            contribution.incrementWriteCount(it.recomputed.size.toLong())
         }
         log.info("File embedding aggregation: {} files (re)computed, {} orphans cleared", total, cleared)
         RepeatStatus.FINISHED
