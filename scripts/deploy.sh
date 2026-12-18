@@ -150,7 +150,9 @@ if (( DRY_RUN )); then
 else
     log "+ set current -> $NEW_RELEASE"; set_current "$NEW_RELEASE"
 fi
-run "${SYSTEMCTL_ARR[@]}" restart "$SERVICE"
+RESTART_OK=1
+if (( DRY_RUN )); then run "${SYSTEMCTL_ARR[@]}" restart "$SERVICE"
+elif ! run "${SYSTEMCTL_ARR[@]}" restart "$SERVICE"; then RESTART_OK=0; log "restart command failed" >&2; fi
 
 # --- 5. health check, rollback ----------------------------------------------
 step "Wait for health (${HEALTH_TIMEOUT}s max): $HEALTH_URL"
@@ -158,7 +160,7 @@ if (( DRY_RUN )); then
     log "[dry-run] poll $HEALTH_URL every ${HEALTH_INTERVAL}s until status is UP"
     log "[dry-run] on failure: current -> ${PREVIOUS:-<nothing to roll back to>}, restart $SERVICE, exit 1"
 else
-    if ! wait_healthy; then
+    if (( ! RESTART_OK )) || ! wait_healthy; then
         log "UNHEALTHY: $HEALTH_URL did not report UP within ${HEALTH_TIMEOUT}s" >&2
         if [[ -z "$PREVIOUS" ]]; then
             die "no previous release to roll back to; $VERSION is still current. Inspect: journalctl -u $SERVICE" 1

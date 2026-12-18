@@ -13,6 +13,7 @@ cat >"$T/bin/fake-systemctl" <<FAKE
 #!/usr/bin/env bash
 # fake-systemctl restart <svc>: health follows whatever "current" points at.
 echo "restart \$2" >>"$T/systemctl.log"
+if grep -q broken "$T/root/current/spring-search-tempo.jar"; then exit 1; fi
 if grep -q bad "$T/root/current/spring-search-tempo.jar"; then s=DOWN; else s=UP; fi
 printf '{"status":"%s"}' "\$s" >"$T/health.json"
 FAKE
@@ -47,4 +48,10 @@ grep -q '"UP"' "$T/health.json" || fail "service not restarted on previous relea
 grep -q "rolling back" "$T/bad.out" || fail "no rollback message"
 [[ "$(grep -c restart "$T/systemctl.log")" == 3 ]] || fail "expected 3 restarts (deploy, bad, rollback)"
 echo "ok: rollback"
+# 4. restart itself failing also rolls back
+echo broken >"$T/broken.jar"; sleep 1
+if deploy --jar "$T/broken.jar" >"$T/broken.out" 2>&1; then fail "broken deploy exited 0"; fi
+[[ "$(readlink "$T/root/current")" == "$first" ]] || fail "current not rolled back after failed restart"
+grep -q "restart command failed" "$T/broken.out" || fail "no restart-failure message"
+echo "ok: rollback on failed restart"
 echo "ALL PASSED"
