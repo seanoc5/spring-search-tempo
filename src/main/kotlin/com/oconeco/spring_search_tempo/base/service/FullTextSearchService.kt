@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 
 /**
@@ -161,6 +162,11 @@ class FullTextSearchServiceImpl(
             return "StartSel=<mark>, StopSel=</mark>, MaxWords=$maxWords, MinWords=$minWords, MaxFragments=2, FragmentDelimiter=\" ... \""
         }
 
+    /**
+     * Runs outside the class-level read-only transaction: the embedding call can take a while and
+     * must not hold a pooled database connection while it waits.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     override fun expandQuery(query: String, k: Int?): ExpansionResult = expansionService.expand(query, k)
 
     /**

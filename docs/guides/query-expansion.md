@@ -43,6 +43,10 @@ semantic and hybrid search are unchanged. Bookmarks in `/search` expand too (sam
 | `vocab.min-doc-freq` | 2 | A noun must appear in this many chunks to enter the vocabulary. |
 | `vocab.max-new-terms` | 2000 | Terms embedded per batch run (one embedding call each). |
 
+**Changing the embedding model:** vocabulary terms are embedded once and never recomputed, so after
+switching `app.embedding.model-name` run `TRUNCATE search_term_vocab;` and re-run the embedding job
+(otherwise old and new vectors are mixed and distances are meaningless).
+
 Vocabulary terms are restricted to `[a-z][a-z0-9]+` so they can never change the meaning of the tsquery.
 
 ## Latency (fixture corpus)

@@ -1,4 +1,4 @@
--- V18: Issue #209 — vocabulary of embedded terms for opt-in search query expansion.
+-- V19: Issue #209 — vocabulary of embedded terms for opt-in search query expansion.
 --
 -- One row per single-word lemmatized noun harvested from content_chunks.nouns, with its
 -- embedding (same model/dimension as chunk embeddings). At query time the query is embedded and
