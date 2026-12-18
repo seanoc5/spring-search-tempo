@@ -1,0 +1,79 @@
+<!DOCTYPE HTML>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>API tokens</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="d-flex flex-wrap mb-4">
+        <h1 class="flex-grow-1">
+            <i class="bi bi-key me-2"></i><span th:text="${adminView} ? 'All API tokens' : 'My API tokens'">API tokens</span>
+        </h1>
+        <div>
+            <a th:href="@{/profile}" class="btn btn-secondary" th:unless="${adminView}">[[#{profile.back}]]</a>
+            <a th:href="@{/system/tokens}" class="btn btn-outline-secondary" sec:authorize="hasAuthority('ROLE_ADMIN')" th:unless="${adminView}">All tokens</a>
+        </div>
+    </div>
+
+    <div th:if="${newToken}" class="alert alert-warning" role="alert">
+        <p class="mb-1"><strong>Copy token &ldquo;<span th:text="${newTokenName}"></span>&rdquo; now.</strong> It is shown only once and cannot be recovered.</p>
+        <pre class="mb-0"><code id="new-token" th:text="${newToken}"></code></pre>
+    </div>
+
+    <div class="card mb-4" th:unless="${adminView}">
+        <div class="card-body">
+            <p class="text-muted">A token acts as you, with your current role. Send it as
+                <code>Authorization: Bearer &lt;token&gt;</code>. It stops working the moment it is revoked or expires,
+                or your account is disabled.</p>
+            <form th:action="@{/profile/tokens}" method="post" class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label for="name" class="form-label">Name</label>
+                    <input type="text" id="name" name="name" class="form-control" maxlength="100" required>
+                </div>
+                <div class="col-md-3">
+                    <label for="expires" class="form-label">Expires (optional, last valid day)</label>
+                    <input type="date" id="expires" name="expires" class="form-control">
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary">Create token</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+            <tr>
+                <th th:if="${adminView}">Owner</th>
+                <th>Name</th><th>Prefix</th><th>Created</th><th>Expires</th><th>Last used</th><th>Status</th><th></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="t : ${tokens}">
+                <td th:if="${adminView}" th:text="${t.owner}"></td>
+                <td th:text="${t.name}"></td>
+                <td><code th:text="${t.tokenPrefix}"></code></td>
+                <td th:text="${t.dateCreated != null} ? ${#temporals.format(t.dateCreated, 'yyyy-MM-dd HH:mm')} : '-'"></td>
+                <td th:text="${t.expiresAt != null} ? ${#temporals.format(t.expiresAt, 'yyyy-MM-dd')} : 'never'"></td>
+                <td th:text="${t.lastUsedAt != null} ? ${#temporals.format(t.lastUsedAt, 'yyyy-MM-dd HH:mm')} : 'never'"></td>
+                <td>
+                    <span th:if="${t.revokedAt != null}" class="badge bg-secondary">Revoked</span>
+                    <span th:if="${t.revokedAt == null and t.active}" class="badge bg-success">Active</span>
+                    <span th:if="${t.revokedAt == null and !t.active}" class="badge bg-warning text-dark">Expired / disabled</span>
+                </td>
+                <td>
+                    <form th:if="${t.revokedAt == null}" method="post"
+                          th:action="${adminView} ? @{/system/tokens/{id}/revoke(id=${t.id})} : @{/profile/tokens/{id}/revoke(id=${t.id})}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Revoke</button>
+                    </form>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(tokens)}"><td colspan="8" class="text-muted">No tokens.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

@@ -417,4 +417,158 @@ interface FSFileRepository : JpaRepository<FSFile, Long>, FSFileMetadataDuplicat
         @Param("fsLastModified") fsLastModified: OffsetDateTime,
     ): List<FSFile>
 
+    // ==================== DOCUMENT-LEVEL EMBEDDING (issue #168) ====================
+
+    /**
+     * Ids of files whose document embedding is missing or out of date relative to their
+     * chunk embeddings: no embedding yet, a different number of embedded chunks, or a
+     * newer chunk embedding than the one pooled. Ordered by id for stable paging.
+     */
+    @Query(
+        value = """
+            SELECT f.id
+            FROM fs_file f
+            JOIN (
+                SELECT concept_id, COUNT(*) AS n, MAX(embedding_generated_at) AS latest
+                FROM content_chunks
+                WHERE embedding IS NOT NULL AND concept_id IS NOT NULL
+                GROUP BY concept_id
+            ) a ON a.concept_id = f.id
+            WHERE f.embedding IS NULL
+               OR f.embedding_chunk_count IS DISTINCT FROM a.n
+               OR f.embedding_source_at IS DISTINCT FROM a.latest
+            ORDER BY f.id
+            LIMIT :limit
+        """,
+        nativeQuery = true
+    )
+    fun findFileIdsWithStaleDocumentEmbedding(@Param("limit") limit: Int): List<Long>
+
+    /**
+     * Mean-pools (pgvector `avg`) the file's non-null chunk embeddings.
+     * Single row: [avgVectorText, chunkCount, modelName]; avgVectorText is null when the
+     * file has no embedded chunks.
+     */
+    @Query(
+        value = """
+            SELECT CAST(AVG(embedding) AS text), COUNT(*), MIN(embedding_model)
+            FROM content_chunks
+            WHERE concept_id = :fileId AND embedding IS NOT NULL
+        """,
+        nativeQuery = true
+    )
+    fun meanChunkEmbedding(@Param("fileId") fileId: Long): List<Array<Any?>>
+
+    /**
+     * Persist the document embedding via native SQL (Hibernate/pgvector type friction,
+     * same approach as ContentChunkRepository.updateEmbedding). [embedding] is in pgvector
+     * text format "[0.1,0.2,...]". embedding_source_at is read from the chunks in the same
+     * statement so staleness detection compares like with like.
+     */
+    @Modifying
+    @Query(
+        value = """
+            UPDATE fs_file
+            SET embedding = CAST(:embedding AS vector),
+                embedding_generated_at = :generatedAt,
+                embedding_model = :modelName,
+                embedding_chunk_count = :chunkCount,
+                embedding_source_at = (
+                    SELECT MAX(embedding_generated_at) FROM content_chunks
+                    WHERE concept_id = :id AND embedding IS NOT NULL
+                )
+            WHERE id = :id
+        """,
+        nativeQuery = true
+    )
+    fun updateDocumentEmbedding(
+        @Param("id") id: Long,
+        @Param("embedding") embedding: String,
+        @Param("generatedAt") generatedAt: OffsetDateTime,
+        @Param("modelName") modelName: String,
+        @Param("chunkCount") chunkCount: Int
+    ): Int
+
+    /** Clear document embeddings whose chunks no longer have any embedding (e.g. re-chunked). */
+    @Modifying
+    @Query(
+        value = """
+            UPDATE fs_file f
+            SET embedding = NULL, embedding_generated_at = NULL, embedding_model = NULL,
+                embedding_chunk_count = NULL, embedding_source_at = NULL
+            WHERE f.embedding IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM content_chunks c
+                  WHERE c.concept_id = f.id AND c.embedding IS NOT NULL
+              )
+        """,
+        nativeQuery = true
+    )
+    fun clearOrphanDocumentEmbeddings(): Int
+
+    @Query("SELECT COUNT(f) FROM FSFile f WHERE f.embeddingGeneratedAt IS NOT NULL")
+    fun countWithDocumentEmbedding(): Long
+
+    /**
+     * File-level K-NN by cosine distance (uses fs_file_embedding_hnsw_idx).
+     * Rows: [id, label, uri, title, contentType, distance].
+     */
+    @Query(
+        value = """
+            SELECT f.id, f.label, f.uri, f.title, f.content_type,
+                   (f.embedding <=> CAST(:embedding AS vector)) AS distance
+            FROM fs_file f
+            WHERE f.embedding IS NOT NULL
+            ORDER BY f.embedding <=> CAST(:embedding AS vector)
+            LIMIT :limit
+        """,
+        nativeQuery = true
+    )
+    fun findNearestFilesByEmbedding(
+        @Param("embedding") embedding: String,
+        @Param("limit") limit: Int
+    ): List<Array<Any?>>
+
+    /** Same as [findNearestFilesByEmbedding] with a maximum cosine distance. */
+    @Query(
+        value = """
+            SELECT f.id, f.label, f.uri, f.title, f.content_type,
+                   (f.embedding <=> CAST(:embedding AS vector)) AS distance
+            FROM fs_file f
+            WHERE f.embedding IS NOT NULL
+              AND (f.embedding <=> CAST(:embedding AS vector)) <= :maxDistance
+            ORDER BY f.embedding <=> CAST(:embedding AS vector)
+            LIMIT :limit
+        """,
+        nativeQuery = true
+    )
+    fun findNearestFilesByEmbeddingWithThreshold(
+        @Param("embedding") embedding: String,
+        @Param("maxDistance") maxDistance: Double,
+        @Param("limit") limit: Int
+    ): List<Array<Any?>>
+
+    /**
+     * Files most similar to another file's document embedding, excluding the source.
+     * Empty when the source has no document embedding. Rows as [findNearestFilesByEmbedding].
+     */
+    @Query(
+        value = """
+            SELECT f.id, f.label, f.uri, f.title, f.content_type,
+                   (f.embedding <=> source.embedding) AS distance
+            FROM fs_file f
+            CROSS JOIN (SELECT embedding FROM fs_file WHERE id = :fileId) source
+            WHERE f.embedding IS NOT NULL
+              AND source.embedding IS NOT NULL
+              AND f.id <> :fileId
+            ORDER BY f.embedding <=> source.embedding
+            LIMIT :limit
+        """,
+        nativeQuery = true
+    )
+    fun findSimilarFilesToFile(
+        @Param("fileId") fileId: Long,
+        @Param("limit") limit: Int
+    ): List<Array<Any?>>
+
 }

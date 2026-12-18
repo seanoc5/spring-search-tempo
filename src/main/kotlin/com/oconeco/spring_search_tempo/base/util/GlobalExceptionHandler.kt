@@ -5,6 +5,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ControllerAdvice
+import org.springframework.http.ResponseEntity
+import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.servlet.ModelAndView
 
@@ -103,6 +105,11 @@ class GlobalExceptionHandler {
             addObject("path", request.requestURI)
         }
     }
+
+    /** Keep deliberate status refusals (e.g. 403 for a token changing a password) from becoming a 500. */
+    @ExceptionHandler(ResponseStatusException::class)
+    fun handleStatus(ex: ResponseStatusException): ResponseEntity<String> =
+        ResponseEntity.status(ex.statusCode).body(ex.reason ?: "")
 
     /**
      * Handle unexpected exceptions for web requests.

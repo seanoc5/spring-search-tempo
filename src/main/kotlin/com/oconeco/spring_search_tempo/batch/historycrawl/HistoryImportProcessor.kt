@@ -2,6 +2,7 @@ package com.oconeco.spring_search_tempo.batch.historycrawl
 
 import com.oconeco.spring_search_tempo.base.domain.AnalysisStatus
 import com.oconeco.spring_search_tempo.base.domain.BrowserSourceType
+import com.oconeco.spring_search_tempo.base.domain.BrowserType
 import com.oconeco.spring_search_tempo.base.domain.Status
 import com.oconeco.spring_search_tempo.base.model.BrowserBookmarkDTO
 import com.oconeco.spring_search_tempo.base.repos.BrowserBookmarkRepository
@@ -45,7 +46,9 @@ class HistoryImportProcessor(
         maxVisitPrTime.accumulateAndGet(item.lastVisitDatePrTime) { a, b -> maxOf(a, b) }
 
         return try {
-            val existing = browserBookmarkRepository.findByUrl(item.url)
+            val existing = browserBookmarkRepository
+                .findAllByUrlAndBrowserType(item.url, BrowserType.FIREFOX)
+                .firstOrNull()
             if (existing != null) {
                 updatedCount.incrementAndGet()
                 HistoryProcessorResult.Update(

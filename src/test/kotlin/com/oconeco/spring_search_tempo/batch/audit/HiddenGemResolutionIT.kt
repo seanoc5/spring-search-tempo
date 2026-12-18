@@ -1,6 +1,7 @@
 package com.oconeco.spring_search_tempo.batch.audit
 
 import com.oconeco.spring_search_tempo.SpringSearchTempoApplication
+import com.oconeco.spring_search_tempo.base.config.AuditJobTestSupport
 import com.oconeco.spring_search_tempo.base.config.BaseIT
 import com.oconeco.spring_search_tempo.base.config.CrawlDefinition
 import com.oconeco.spring_search_tempo.base.config.EffectivePatterns
@@ -24,6 +25,8 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.nio.file.Files
 import java.nio.file.Path
+import org.awaitility.Awaitility
+import java.time.Duration
 
 /**
  * Integration tests for issue #104 — durable hidden-gem resolutions
@@ -57,6 +60,9 @@ class HiddenGemResolutionIT : BaseIT() {
 
     @Autowired
     lateinit var folderAuditService: FolderAuditService
+
+    @Autowired
+    lateinit var jobExplorer: org.springframework.batch.core.explore.JobExplorer
 
     @Autowired
     lateinit var folderAuditRunRepository: FolderAuditRunRepository
@@ -178,31 +184,14 @@ class HiddenGemResolutionIT : BaseIT() {
     }
 
     private fun runAuditAndAwait(): Long {
-        // The dedup check in FolderAuditService reads from JobExplorer,
-        // which can briefly still show the previous run as STARTED even
-        // after our domain row is COMPLETED. Retry a couple of times
-        // before failing.
-        var runId: Long = -1L
-        val launchDeadline = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < launchDeadline) {
-            try {
-                runId = folderAuditService.startFilesystemAuditRun()
-                break
-            } catch (e: org.springframework.batch.core.repository.JobExecutionAlreadyRunningException) {
-                Thread.sleep(100)
-            }
-        }
-        if (runId == -1L) error("Failed to launch audit run within grace window")
+        AuditJobTestSupport.awaitNoRunningAuditJob(jobExplorer)
+        val runId: Long = folderAuditService.startFilesystemAuditRun()
 
-        val deadline = System.currentTimeMillis() + 30_000
-        while (System.currentTimeMillis() < deadline) {
-            val run = folderAuditRunRepository.findById(runId).orElse(null)
-            if (run != null && run.status != FolderAuditRunStatus.RUNNING) {
-                assertThat(run.status).isEqualTo(FolderAuditRunStatus.COMPLETED)
-                return runId
-            }
-            Thread.sleep(100)
-        }
-        error("Audit run #$runId did not finish in time")
+        val run = Awaitility.await("audit run #$runId")
+            .atMost(Duration.ofSeconds(30))
+            .pollInterval(Duration.ofMillis(20))
+            .until({ folderAuditRunRepository.findById(runId).orElse(null) }) { it != null && it.status != FolderAuditRunStatus.RUNNING }
+        assertThat(run.status).isEqualTo(FolderAuditRunStatus.COMPLETED)
+        return runId
     }
 }

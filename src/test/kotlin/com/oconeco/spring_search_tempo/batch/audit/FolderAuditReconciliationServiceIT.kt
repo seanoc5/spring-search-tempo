@@ -1,6 +1,7 @@
 package com.oconeco.spring_search_tempo.batch.audit
 
 import com.oconeco.spring_search_tempo.SpringSearchTempoApplication
+import com.oconeco.spring_search_tempo.base.config.AuditJobTestSupport
 import com.oconeco.spring_search_tempo.base.config.BaseIT
 import com.oconeco.spring_search_tempo.base.config.CrawlDefinition
 import com.oconeco.spring_search_tempo.base.config.EffectivePatterns
@@ -21,6 +22,8 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.nio.file.Files
 import java.nio.file.Path
+import org.awaitility.Awaitility
+import java.time.Duration
 
 /**
  * IT for the folder-audit reconciliation service (issue #138).
@@ -42,6 +45,9 @@ class FolderAuditReconciliationServiceIT : BaseIT() {
 
     @Autowired
     lateinit var folderAuditService: FolderAuditService
+
+    @Autowired
+    lateinit var jobExplorer: org.springframework.batch.core.explore.JobExplorer
 
     @Autowired
     lateinit var folderAuditRunRepository: FolderAuditRunRepository
@@ -186,16 +192,13 @@ class FolderAuditReconciliationServiceIT : BaseIT() {
     }
 
     private fun runAuditAndAwait(): Long {
+        AuditJobTestSupport.awaitNoRunningAuditJob(jobExplorer)
         val runId = folderAuditService.startFilesystemAuditRun()
-        val deadline = System.currentTimeMillis() + 30_000
-        while (System.currentTimeMillis() < deadline) {
-            val run = folderAuditRunRepository.findById(runId).orElse(null)
-            if (run != null && run.status != FolderAuditRunStatus.RUNNING) {
-                assertThat(run.status).isEqualTo(FolderAuditRunStatus.COMPLETED)
-                return runId
-            }
-            Thread.sleep(100)
-        }
-        throw AssertionError("Audit run #$runId did not complete in 30s")
+        val run = Awaitility.await("audit run #$runId")
+            .atMost(Duration.ofSeconds(30))
+            .pollInterval(Duration.ofMillis(20))
+            .until({ folderAuditRunRepository.findById(runId).orElse(null) }) { it != null && it.status != FolderAuditRunStatus.RUNNING }
+        assertThat(run.status).isEqualTo(FolderAuditRunStatus.COMPLETED)
+        return runId
     }
 }

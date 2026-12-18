@@ -1,6 +1,7 @@
 package com.oconeco.spring_search_tempo.batch.audit
 
 import com.oconeco.spring_search_tempo.SpringSearchTempoApplication
+import com.oconeco.spring_search_tempo.base.config.AuditJobTestSupport
 import com.oconeco.spring_search_tempo.base.config.BaseIT
 import com.oconeco.spring_search_tempo.base.config.CrawlDefinition
 import com.oconeco.spring_search_tempo.base.config.EffectivePatterns
@@ -21,6 +22,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.context.TestPropertySource
 import java.nio.file.Files
 import java.nio.file.Path
+import org.awaitility.Awaitility
+import java.time.Duration
 
 /**
  * IT for snapshot rotation (issue #105, acceptance criterion `d`).
@@ -45,6 +48,9 @@ class FolderAuditRetentionIT : BaseIT() {
 
     @Autowired
     lateinit var folderAuditService: FolderAuditService
+
+    @Autowired
+    lateinit var jobExplorer: org.springframework.batch.core.explore.JobExplorer
 
     @Autowired
     lateinit var folderAuditRunRepository: FolderAuditRunRepository
@@ -76,6 +82,7 @@ class FolderAuditRetentionIT : BaseIT() {
 
         // ── 3 sequential audits ────────────────────────────────────────
         val runIds = (1..3).map {
+            AuditJobTestSupport.awaitNoRunningAuditJob(jobExplorer)
             val runId = folderAuditService.startFilesystemAuditRun()
             awaitCompletion(runId)
             runId
@@ -104,15 +111,10 @@ class FolderAuditRetentionIT : BaseIT() {
     }
 
     private fun awaitCompletion(runId: Long, timeoutMs: Long = 30_000) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            val run = folderAuditRunRepository.findById(runId).orElse(null)
-            if (run != null && run.status != FolderAuditRunStatus.RUNNING) {
-                assertThat(run.status).isEqualTo(FolderAuditRunStatus.COMPLETED)
-                return
-            }
-            Thread.sleep(100)
-        }
-        error("Audit runId=$runId did not complete within ${timeoutMs}ms")
+        val run = Awaitility.await("audit run #$runId")
+            .atMost(Duration.ofMillis(timeoutMs))
+            .pollInterval(Duration.ofMillis(20))
+            .until({ folderAuditRunRepository.findById(runId).orElse(null) }) { it != null && it.status != FolderAuditRunStatus.RUNNING }
+        assertThat(run.status).isEqualTo(FolderAuditRunStatus.COMPLETED)
     }
 }

@@ -7,7 +7,11 @@ import com.oconeco.spring_search_tempo.base.model.SpringUserDTO
 import com.oconeco.spring_search_tempo.base.repos.SpringUserRepository
 import com.oconeco.spring_search_tempo.base.util.CustomCollectors
 import com.oconeco.spring_search_tempo.base.util.NotFoundException
+import com.oconeco.spring_search_tempo.base.config.ApiTokenAuthentication
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.http.HttpStatus
+import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.web.server.ResponseStatusException
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.Pageable
@@ -51,16 +55,31 @@ class SpringUserServiceImpl(
                 ?.let { springUserMapper.updateSpringUserDTO(it, SpringUserDTO()) }
 
     override fun create(springUserDTO: SpringUserDTO): Long {
+        refuseCredentialChangeByToken(springUserDTO)
         val springUser = SpringUser()
         springUserMapper.updateSpringUser(springUserDTO, springUser, passwordEncoder)
         return springUserRepository.save(springUser).id!!
     }
 
     override fun update(id: Long, springUserDTO: SpringUserDTO) {
+        refuseCredentialChangeByToken(springUserDTO)
         val springUser = springUserRepository.findById(id)
                 .orElseThrow { NotFoundException() }
         springUserMapper.updateSpringUser(springUserDTO, springUser, passwordEncoder)
         springUserRepository.save(springUser)
+    }
+
+    /**
+     * A personal access token must not set a password (issue #180): that would let it sign in
+     * with basic auth as the account and mint tokens, the one thing tokens may not do.
+     * Enforced here so every route (REST, profile page, admin credential form) is covered.
+     */
+    private fun refuseCredentialChangeByToken(dto: SpringUserDTO) {
+        if (!dto.password.isNullOrBlank() &&
+            SecurityContextHolder.getContext().authentication is ApiTokenAuthentication) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Tokens cannot change credentials; sign in as the user")
+        }
     }
 
     override fun delete(id: Long) {

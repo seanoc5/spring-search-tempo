@@ -4,6 +4,7 @@ import com.oconeco.spring_search_tempo.base.BookmarkTagService
 import com.oconeco.spring_search_tempo.base.BrowserBookmarkService
 import com.oconeco.spring_search_tempo.base.domain.AnalysisStatus
 import com.oconeco.spring_search_tempo.base.domain.BookmarkTag
+import com.oconeco.spring_search_tempo.base.domain.BrowserType
 import com.oconeco.spring_search_tempo.base.domain.Status
 import com.oconeco.spring_search_tempo.base.model.BrowserBookmarkDTO
 import com.oconeco.spring_search_tempo.base.service.FirefoxPlacesService.FirefoxBookmarkData
@@ -16,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * ItemProcessor that converts Firefox bookmark data to BrowserBookmarkDTO.
  *
- * - Skips existing bookmarks (by URL)
+ * - Skips existing Firefox bookmarks (by URL; Chrome rows are ignored)
  * - Extracts domain and scheme from URL
  * - Creates/finds tags via BookmarkTagService
  * - Sets analysisStatus = SEMANTIC for all bookmarks (valuable by definition)
@@ -39,7 +40,7 @@ class BookmarkImportProcessor(
         processedCount.incrementAndGet()
 
         // Skip if bookmark already exists
-        if (browserBookmarkService.urlExists(item.url)) {
+        if (browserBookmarkService.urlExists(item.url, BrowserType.FIREFOX)) {
             skippedCount.incrementAndGet()
             log.trace("Skipping existing bookmark: {}", item.url)
             return null

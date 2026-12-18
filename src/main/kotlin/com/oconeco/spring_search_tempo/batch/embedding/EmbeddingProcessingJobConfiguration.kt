@@ -6,6 +6,7 @@ import com.oconeco.spring_search_tempo.base.model.ContentChunkDTO
 import com.oconeco.spring_search_tempo.base.repos.ContentChunkRepository
 import com.oconeco.spring_search_tempo.base.service.ContentChunkMapper
 import com.oconeco.spring_search_tempo.base.service.EmbeddingService
+import com.oconeco.spring_search_tempo.base.service.FileEmbeddingService
 import com.oconeco.spring_search_tempo.batch.config.JobExecutionAdvisoryLockListener
 import org.slf4j.LoggerFactory
 import org.springframework.batch.core.Job
@@ -13,6 +14,9 @@ import org.springframework.batch.core.Step
 import org.springframework.batch.core.job.builder.JobBuilder
 import org.springframework.batch.core.repository.JobRepository
 import org.springframework.batch.core.step.builder.StepBuilder
+import org.springframework.batch.core.step.tasklet.Tasklet
+import org.springframework.batch.repeat.RepeatStatus
+import org.springframework.batch.support.transaction.ResourcelessTransactionManager
 import org.springframework.batch.item.ItemProcessor
 import org.springframework.batch.item.ItemWriter
 import org.springframework.batch.item.data.RepositoryItemReader
@@ -39,6 +43,7 @@ class EmbeddingProcessingJobConfiguration(
     private val contentChunkRepository: ContentChunkRepository,
     private val contentChunkMapper: ContentChunkMapper,
     private val embeddingService: EmbeddingService,
+    private val fileEmbeddingService: FileEmbeddingService,
     @Value("\${app.embedding.batch-size:10}")
     private val batchSize: Int,
     @Value("\${app.embedding.max-text-length:8192}")
@@ -48,6 +53,7 @@ class EmbeddingProcessingJobConfiguration(
 
     companion object {
         private val log = LoggerFactory.getLogger(EmbeddingProcessingJobConfiguration::class.java)
+        private const val FILE_AGGREGATION_PAGE = 200
         private val EMBED_ELIGIBLE_STATUSES = listOf(AnalysisStatus.ANALYZE, AnalysisStatus.SEMANTIC)
     }
 
@@ -56,6 +62,7 @@ class EmbeddingProcessingJobConfiguration(
         return JobBuilder("embeddingProcessingJob", jobRepository)
             .listener(advisoryLockListener)
             .start(embeddingProcessingStep())
+            .next(fileEmbeddingAggregationStep())
             .build()
     }
 
@@ -69,6 +76,33 @@ class EmbeddingProcessingJobConfiguration(
             .taskExecutor(stepTaskExecutor)
             .throttleLimit(com.oconeco.spring_search_tempo.batch.config.BatchTaskExecutorConfig.DEFAULT_THROTTLE_LIMIT)
             .build()
+    }
+
+    /**
+     * Follow-on step (issue #168): aggregate chunk embeddings into one document embedding per
+     * file (L2-normalized mean pooling, see FileEmbeddingService). Idempotent: only files with
+     * no document embedding, or whose chunk embeddings changed since pooling, are recomputed.
+     * Pure DB work, so it runs even when the embedding service was unavailable for the chunk step.
+     */
+    @Bean
+    fun fileEmbeddingAggregationStep(): Step {
+        return StepBuilder("fileEmbeddingAggregationStep", jobRepository)
+            .tasklet(fileEmbeddingAggregationTasklet(), ResourcelessTransactionManager())
+            .build()
+    }
+
+    @Bean
+    fun fileEmbeddingAggregationTasklet(): Tasklet = Tasklet { contribution, _ ->
+        val cleared = fileEmbeddingService.clearOrphans()
+        val seen = HashSet<Long>()
+        while (true) {
+            val done = fileEmbeddingService.aggregateStale(FILE_AGGREGATION_PAGE)
+            // Guard: a file that stays stale after being processed must not loop forever.
+            if (done.isEmpty() || !seen.addAll(done)) break
+            contribution.incrementWriteCount(done.size.toLong())
+        }
+        log.info("File embedding aggregation: {} files (re)computed, {} orphans cleared", seen.size, cleared)
+        RepeatStatus.FINISHED
     }
 
     /**
