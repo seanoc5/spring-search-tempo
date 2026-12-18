@@ -7,6 +7,7 @@ import com.oconeco.spring_search_tempo.base.repos.ContentChunkRepository
 import com.oconeco.spring_search_tempo.base.service.ContentChunkMapper
 import com.oconeco.spring_search_tempo.base.service.EmbeddingService
 import com.oconeco.spring_search_tempo.base.service.FileEmbeddingService
+import com.oconeco.spring_search_tempo.base.service.QueryExpansionService
 import com.oconeco.spring_search_tempo.base.service.aggregateAllStale
 import com.oconeco.spring_search_tempo.batch.config.JobExecutionAdvisoryLockListener
 import org.slf4j.LoggerFactory
@@ -45,6 +46,7 @@ class EmbeddingProcessingJobConfiguration(
     private val contentChunkMapper: ContentChunkMapper,
     private val embeddingService: EmbeddingService,
     private val fileEmbeddingService: FileEmbeddingService,
+    private val queryExpansionService: QueryExpansionService,
     @Value("\${app.embedding.batch-size:10}")
     private val batchSize: Int,
     @Value("\${app.embedding.max-text-length:8192}")
@@ -64,6 +66,7 @@ class EmbeddingProcessingJobConfiguration(
             .listener(advisoryLockListener)
             .start(embeddingProcessingStep())
             .next(fileEmbeddingAggregationStep())
+            .next(searchVocabularyStep())
             .build()
     }
 
@@ -99,6 +102,25 @@ class EmbeddingProcessingJobConfiguration(
             contribution.incrementWriteCount(it.recomputed.size.toLong())
         }
         log.info("File embedding aggregation: {} files (re)computed, {} orphans cleared", total, cleared)
+        RepeatStatus.FINISHED
+    }
+
+    /**
+     * Final step (issue #209): embed new frequent nouns into `search_term_vocab` for opt-in query
+     * expansion. Idempotent and bounded (`app.search.expansion.vocab.max-new-terms` per run);
+     * if the embedding service is down it stops early without failing the job.
+     */
+    @Bean
+    fun searchVocabularyStep(): Step {
+        return StepBuilder("searchVocabularyStep", jobRepository)
+            .tasklet(searchVocabularyTasklet(), ResourcelessTransactionManager())
+            .build()
+    }
+
+    @Bean
+    fun searchVocabularyTasklet(): Tasklet = Tasklet { contribution, _ ->
+        val result = queryExpansionService.refreshVocabulary()
+        contribution.incrementWriteCount(result.added.toLong())
         RepeatStatus.FINISHED
     }
 

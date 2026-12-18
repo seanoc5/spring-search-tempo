@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.*
  * - pgvector semantic search (embedding-based similarity)
  *
  * Full-Text Search Endpoints:
- * - GET /api/search?q={query} - Search all content (files + chunks)
+ * - GET /api/search?q={query}[&expand=true&expandK=5] - Search all content (files + chunks), optional query expansion
  * - GET /api/search/files?q={query} - Search files only
  * - GET /api/search/chunks?q={query}&sentiment={filter} - Search chunks with sentiment filter
  * - GET /api/search/suggest?q={query} - Get search suggestions (future)
@@ -64,15 +64,32 @@ class SearchResource(
     /**
      * Search across all indexed files and content chunks.
      * Results are ranked by relevance using PostgreSQL's ts_rank.
+     *
+     * Opt-in query expansion (issue #209): `expand=true` embeds the query, finds the `expandK`
+     * (default `app.search.expansion.k`) nearest vocabulary terms and ORs them in at a lower rank
+     * weight. Off by default. The added terms are returned in the `X-Search-Expanded-Terms`
+     * response header (comma separated; absent when nothing was added, with the reason in
+     * `X-Search-Expansion-Note`).
      */
     @GetMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
     fun searchAll(
         @RequestParam q: String,
+        @RequestParam(defaultValue = "false") expand: Boolean,
+        @RequestParam(required = false) expandK: Int?,
         @PageableDefault(size = 20, sort = ["rank"], direction = Sort.Direction.DESC)
         pageable: Pageable
     ): ResponseEntity<Page<SearchResult>> {
-        val results = searchService.searchAll(q, pageable)
-        return ResponseEntity.ok(results)
+        if (!expand) {
+            return ResponseEntity.ok(searchService.searchAll(q, pageable))
+        }
+        val expansion = searchService.expandQuery(q, expandK)
+        val response = ResponseEntity.ok()
+        if (expansion.terms.isNotEmpty()) {
+            response.header("X-Search-Expanded-Terms", expansion.terms.joinToString(","))
+        } else if (expansion.note != null) {
+            response.header("X-Search-Expansion-Note", expansion.note)
+        }
+        return response.body(searchService.searchAll(q, pageable, expansion.terms))
     }
 
     /**
