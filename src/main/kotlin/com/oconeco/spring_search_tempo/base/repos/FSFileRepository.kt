@@ -420,29 +420,38 @@ interface FSFileRepository : JpaRepository<FSFile, Long>, FSFileMetadataDuplicat
     // ==================== DOCUMENT-LEVEL EMBEDDING (issue #168) ====================
 
     /**
-     * Ids of files whose document embedding is missing or out of date relative to their
-     * chunk embeddings: no embedding yet, a different number of embedded chunks, or a
-     * newer chunk embedding than the one pooled. Ordered by id for stable paging.
+     * Ids (> [afterId], ascending) of files whose document embedding is missing or out of
+     * date relative to their chunk embeddings: no embedding yet, a different number of
+     * embedded chunks, or a newer chunk embedding than the one pooled.
+     *
+     * Keyset-paged (issue #192): walks fs_file in id order and aggregates chunks per file
+     * with a LATERAL subquery (index lookup on content_chunks.concept_id, V18), so a page
+     * only touches the files it scans, not the whole corpus. Pass the last returned id as
+     * [afterId] for the next page.
      */
     @Query(
         value = """
             SELECT f.id
             FROM fs_file f
-            JOIN (
-                SELECT concept_id, COUNT(*) AS n, MAX(embedding_generated_at) AS latest
-                FROM content_chunks
-                WHERE embedding IS NOT NULL AND concept_id IS NOT NULL
-                GROUP BY concept_id
-            ) a ON a.concept_id = f.id
-            WHERE f.embedding IS NULL
-               OR f.embedding_chunk_count IS DISTINCT FROM a.n
-               OR f.embedding_source_at IS DISTINCT FROM a.latest
+            CROSS JOIN LATERAL (
+                SELECT COUNT(*) AS n, MAX(c.embedding_generated_at) AS latest
+                FROM content_chunks c
+                WHERE c.concept_id = f.id AND c.embedding IS NOT NULL
+            ) a
+            WHERE f.id > :afterId
+              AND a.n > 0
+              AND (f.embedding IS NULL
+                   OR f.embedding_chunk_count IS DISTINCT FROM a.n
+                   OR f.embedding_source_at IS DISTINCT FROM a.latest)
             ORDER BY f.id
             LIMIT :limit
         """,
         nativeQuery = true
     )
-    fun findFileIdsWithStaleDocumentEmbedding(@Param("limit") limit: Int): List<Long>
+    fun findFileIdsWithStaleDocumentEmbedding(
+        @Param("afterId") afterId: Long,
+        @Param("limit") limit: Int
+    ): List<Long>
 
     /**
      * Mean-pools (pgvector `avg`) the file's non-null chunk embeddings.
