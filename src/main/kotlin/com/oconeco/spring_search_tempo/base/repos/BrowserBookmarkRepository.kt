@@ -1,6 +1,7 @@
 package com.oconeco.spring_search_tempo.base.repos
 
 import com.oconeco.spring_search_tempo.base.domain.BrowserBookmark
+import com.oconeco.spring_search_tempo.base.domain.BrowserType
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
@@ -20,6 +21,33 @@ interface BrowserBookmarkRepository : JpaRepository<BrowserBookmark, Long> {
     fun countByBrowserProfileId(browserProfileId: Long): Long
 
     fun existsByUrl(url: String): Boolean
+
+    /**
+     * Rows with [url] that belong to a profile of [browserType] (or to no profile).
+     *
+     * Several browsers can hold the same URL, so the global [findByUrl] /
+     * [existsByUrl] are ambiguous once more than one browser is imported.
+     * Each browser's importer dedupes only against its own kind.
+     */
+    @Query(
+        """
+        SELECT b FROM BrowserBookmark b LEFT JOIN b.browserProfile p
+        WHERE b.url = :url AND (p IS NULL OR p.browserType = :browserType)
+        ORDER BY b.id
+        """
+    )
+    fun findAllByUrlAndBrowserType(url: String, browserType: BrowserType): List<BrowserBookmark>
+
+    @Query(
+        """
+        SELECT COUNT(b) > 0 FROM BrowserBookmark b LEFT JOIN b.browserProfile p
+        WHERE b.url = :url AND (p IS NULL OR p.browserType = :browserType)
+        """
+    )
+    fun existsByUrlAndBrowserType(url: String, browserType: BrowserType): Boolean
+
+    /** All rows (bookmark and history) for [url] inside one browser profile. */
+    fun findByBrowserProfileIdAndUrl(browserProfileId: Long, url: String): List<BrowserBookmark>
 
     @Query("SELECT DISTINCT b.domain FROM BrowserBookmark b WHERE b.domain IS NOT NULL ORDER BY b.domain")
     fun findDistinctDomains(): List<String>

@@ -41,7 +41,7 @@ Domain context and glossary: see [docs/architecture/CONTEXT.md](docs/architectur
 - 🧠 **NLP Analysis**: Named entities, sentiment, POS tagging (Stanford CoreNLP)
 - ✂️ **Smart Chunking**: Sentence-level segmentation for precise search
 - 📧 **Email Integration**: IMAP crawling for Gmail, Outlook, etc.
-- 🔖 **Browser Integration**: Firefox bookmarks and history
+- 🔖 **Browser Integration**: Firefox and Chrome/Chromium bookmarks and history
 - ⚡ **Incremental Updates**: Only re-process changed files
 - 🔄 **Overlapping Crawl Detection**: Smart skipping when crawl configs overlap
 - 🏗️ **Modular Architecture**: Spring Modulith-guided module structure with generated docs
@@ -298,7 +298,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\windows\build-jpackage.ps1 `
 - [x] NLP auto-trigger after crawl
 - [x] NLP results in search UI (sentiment filter, entity facets)
 - [x] Email crawling (IMAP, per-account scheduling, orchestrator integration)
-- [x] Firefox bookmark/history integration (Chrome/Edge not yet)
+- [x] Firefox + Chrome/Chromium bookmark/history integration (Edge not yet)
 
 ### ✅ Phase 2.5: Remote Crawling (Complete)
 

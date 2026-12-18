@@ -1,5 +1,6 @@
 package com.oconeco.spring_search_tempo.base
 
+import com.oconeco.spring_search_tempo.base.domain.BrowserType
 import com.oconeco.spring_search_tempo.base.model.BrowserBookmarkDTO
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
@@ -20,6 +21,9 @@ interface BrowserBookmarkService {
     fun delete(id: Long)
 
     fun urlExists(url: String): Boolean
+
+    /** True if [url] already exists for profiles of [browserType] (browsers dedupe independently). */
+    fun urlExists(url: String, browserType: BrowserType): Boolean
 
     /**
      * Find a bookmark by its URL.

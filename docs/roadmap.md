@@ -226,11 +226,12 @@ Phase 1 foundation is complete. All success criteria met:
 - [x] Integration with CrawlOrchestrator (DailyEmailScheduler + EmailAutoTriggerListener)
 - **Completed**: 2026-03-15
 
-#### 2.7 Browser Data Integration (Firefox DONE; Chrome/Edge not started)
+#### 2.7 Browser Data Integration (Firefox + Chrome/Chromium DONE; Edge not started)
 - [x] Firefox bookmark indexing (`FirefoxPlacesService`, `FirefoxProfileService`)
 - [x] Firefox history indexing
-- [ ] Chrome/Edge support
-- **Status**: Firefox shipped; Chrome/Edge unscheduled
+- [x] Chrome/Chromium bookmark + history indexing (`ChromeProfileService`, `ChromeDataService`, `ChromeImportService`)
+- [ ] Edge/Brave/Opera/Vivaldi support
+- **Status**: Firefox and Chrome/Chromium shipped; other Chromium-family browsers unscheduled
 
 ### Remaining Tasks for Phase 2 Completion
 

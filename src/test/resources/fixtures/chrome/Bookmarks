@@ -1,0 +1,77 @@
+{
+   "checksum": "00000000000000000000000000000000",
+   "roots": {
+      "bookmark_bar": {
+         "children": [ {
+            "date_added": "13350000000000000",
+            "guid": "guid-kotlin",
+            "id": "5",
+            "name": "Kotlin Programming Language",
+            "type": "url",
+            "url": "https://kotlinlang.org/"
+         }, {
+            "children": [ {
+               "date_added": "13350000000000000",
+               "guid": "guid-spring",
+               "id": "7",
+               "name": "Spring Framework",
+               "type": "url",
+               "url": "https://spring.io/"
+            }, {
+               "children": [ {
+                  "date_added": "13350000000000000",
+                  "guid": "guid-deep",
+                  "id": "9",
+                  "name": "Deep Link",
+                  "type": "url",
+                  "url": "https://deep.example/page"
+               } ],
+               "date_added": "13350000000000000",
+               "guid": "guid-folder-deep",
+               "id": "8",
+               "name": "Nested",
+               "type": "folder"
+            } ],
+            "date_added": "13350000000000000",
+            "guid": "guid-folder-dev",
+            "id": "6",
+            "name": "Dev",
+            "type": "folder"
+         }, {
+            "date_added": "13350000000000000",
+            "guid": "guid-bookmarklet",
+            "id": "10",
+            "name": "Bookmarklet",
+            "type": "url",
+            "url": "javascript:alert(1)"
+         } ],
+         "date_added": "13340000000000000",
+         "guid": "00000000-0000-4000-a000-000000000002",
+         "id": "1",
+         "name": "Bookmarks bar",
+         "type": "folder"
+      },
+      "other": {
+         "children": [ {
+            "date_added": "13350000000000000",
+            "guid": "guid-hn",
+            "id": "11",
+            "name": "Hacker News",
+            "type": "url",
+            "url": "https://news.ycombinator.com/"
+         } ],
+         "guid": "00000000-0000-4000-a000-000000000003",
+         "id": "2",
+         "name": "Other bookmarks",
+         "type": "folder"
+      },
+      "synced": {
+         "children": [  ],
+         "guid": "00000000-0000-4000-a000-000000000004",
+         "id": "3",
+         "name": "Mobile bookmarks",
+         "type": "folder"
+      }
+   },
+   "version": 1
+}
