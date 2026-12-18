@@ -363,7 +363,8 @@ class EmailMessageServiceImpl(
             .filter { it.id != id }
     }
 
-    @Transactional
+    // Deliberately not @Transactional: each repository call runs in its own short transaction and
+    // returns detached rows, so a table-wide backfill never holds every body in one persistence context.
     override fun backfillThreadIds(batchSize: Int): Int {
         var updated = 0
         var lastId = 0L

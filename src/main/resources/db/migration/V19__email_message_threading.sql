@@ -1,4 +1,4 @@
--- V18: Issue #207 — email thread reconstruction.
+-- V19: Issue #207 — email thread reconstruction.
 --
 -- The threading columns already exist on email_message (created by JPA ddl-auto),
 -- but In-Reply-To / References were never stored and thread_id was never filled.
