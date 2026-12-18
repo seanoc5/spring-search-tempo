@@ -1,7 +1,10 @@
 # Spring Search Tempo - systemd unit (install steps: docs/reference/deployment.md)
 #
 # Runs the boot jar that scripts/deploy.sh publishes behind the "current"
-# symlink, as the unprivileged "tempo" user. Secrets (DB credentials) come
+# symlink, as the account whose files get indexed (the crawl paths are
+# ${user.home}/..., and Firefox/Chrome profiles are read from that home; a
+# dedicated system user would index nothing useful). The install step replaces
+# @APP_USER@. Secrets (DB credentials) come
 # from /etc/spring-search-tempo/env, never from this file.
 [Unit]
 Description=Spring Search Tempo
@@ -10,8 +13,8 @@ After=network-online.target postgresql.service
 
 [Service]
 Type=simple
-User=tempo
-Group=tempo
+User=@APP_USER@
+Group=@APP_GROUP@
 WorkingDirectory=/opt/spring-search-tempo
 EnvironmentFile=/etc/spring-search-tempo/env
 # "current" is a symlink to releases/<version>; deploy.sh swaps it atomically.

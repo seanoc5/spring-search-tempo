@@ -11,21 +11,20 @@ The unit file is `ops/systemd/spring-search-tempo.service`.
   releases/<UTC timestamp>-<git sha>/spring-search-tempo.jar
   current -> releases/<newest good release>
   backups/                      # dumps from scripts/db/backup.sh (newest 14 kept)
-/etc/spring-search-tempo/env    # DB credentials, mode 0640 root:tempo
+/etc/spring-search-tempo/env    # DB credentials, mode 0640 root:<your group>
 ```
 
-The service runs as user `tempo`; `/opt/spring-search-tempo` is owned by the deploying user
-(simplest: `tempo` itself, or your login if you deploy by hand and `tempo` only needs read access).
+The service runs as **the account whose files you want indexed** (normally your login), not a dedicated
+system user: the Linux crawl paths and the Firefox/Chrome profile lookups are relative to that account's home (`${user.home}`), which a separate user could not read. The install step below substitutes your account into the unit.
 
 ## One-time install (needs sudo; the agent does not run these)
 
 Run on minti9, from a checkout of this repo. Edit the env file's values before the first start.
 
 ```bash
-sudo useradd --system --home-dir /opt/spring-search-tempo --shell /usr/sbin/nologin tempo
-sudo install -d -o "$USER" -g tempo -m 0755 /opt/spring-search-tempo /opt/spring-search-tempo/releases
-sudo install -d -m 0750 -o root -g tempo /etc/spring-search-tempo
-sudo install -m 0640 -o root -g tempo /dev/stdin /etc/spring-search-tempo/env <<'ENV'
+sudo install -d -o "$USER" -g "$(id -gn)" -m 0755 /opt/spring-search-tempo /opt/spring-search-tempo/releases
+sudo install -d -m 0750 -o root -g "$(id -gn)" /etc/spring-search-tempo
+sudo install -m 0640 -o root -g "$(id -gn)" /dev/stdin /etc/spring-search-tempo/env <<'ENV'
 SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/tempo
 SPRING_DATASOURCE_USERNAME=tempo
 SPRING_DATASOURCE_PASSWORD=change-me
@@ -35,7 +34,8 @@ PGUSER=tempo
 PGDATABASE=tempo
 PGPASSWORD=change-me
 ENV
-sudo install -m 0644 ops/systemd/spring-search-tempo.service /etc/systemd/system/spring-search-tempo.service
+sed -e "s/@APP_USER@/$USER/" -e "s/@APP_GROUP@/$(id -gn)/" ops/systemd/spring-search-tempo.service \
+  | sudo tee /etc/systemd/system/spring-search-tempo.service >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable spring-search-tempo
 ```
