@@ -53,5 +53,8 @@ echo broken >"$T/broken.jar"; sleep 1
 if deploy --jar "$T/broken.jar" >"$T/broken.out" 2>&1; then fail "broken deploy exited 0"; fi
 [[ "$(readlink "$T/root/current")" == "$first" ]] || fail "current not rolled back after failed restart"
 grep -q "restart command failed" "$T/broken.out" || fail "no restart-failure message"
+grep -q "UNHEALTHY" "$T/broken.out" && fail "UNHEALTHY logged although the restart command failed"
+grep -q "rolling back" "$T/broken.out" || fail "no rollback message after failed restart"
+grep -q "did not report UP" "$T/broken.out" && fail "health wait ran after failed restart"
 echo "ok: rollback on failed restart"
 echo "ALL PASSED"
