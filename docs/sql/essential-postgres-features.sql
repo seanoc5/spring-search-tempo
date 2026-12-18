@@ -149,6 +149,17 @@ CREATE INDEX IF NOT EXISTS content_chunks_embedding_not_null_idx
     ON content_chunks (id)
     WHERE embedding IS NOT NULL;
 
+-- Document-level (file) embedding, issue #168: L2-normalized mean of the file's
+-- chunk embeddings. Columns are created by JPA/Flyway (V16); the partial HNSW
+-- index below serves file-level K-NN ("find similar files").
+COMMENT ON COLUMN fs_file.embedding IS 'Document-level embedding: L2-normalized mean pooling of chunk embeddings (v1)';
+
+CREATE INDEX IF NOT EXISTS fs_file_embedding_hnsw_idx
+    ON fs_file
+    USING hnsw (embedding vector_cosine_ops)
+    WITH (m = 16, ef_construction = 64)
+    WHERE embedding IS NOT NULL;
+
 -- =============================================================================
 -- 6. CUSTOM SEARCH FUNCTIONS
 -- =============================================================================

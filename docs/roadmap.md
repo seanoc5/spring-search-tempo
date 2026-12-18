@@ -365,7 +365,7 @@ dependencies {
 - **Completed**: 2026-03-15
 
 ### Future Enhancements (Phase 3.5)
-- [ ] Document-level embeddings (aggregate chunk embeddings)
+- [x] Document-level embeddings (aggregate chunk embeddings): `fs_file.embedding`, L2-normalized mean pooling, follow-on step `fileEmbeddingAggregationStep` in `embeddingProcessingJob`; REST `GET /api/search/semantic/files?q=` and `/semantic/similar-files/{id}` (issue #168; UI page changes still to do)
 - [ ] Query expansion using embeddings
 - [ ] Cross-encoder reranking for precision
 - [ ] Personalized search based on user history
