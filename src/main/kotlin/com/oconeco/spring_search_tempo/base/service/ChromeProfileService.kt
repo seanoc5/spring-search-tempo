@@ -105,10 +105,12 @@ class ChromeProfileService(
 
     /**
      * Create a [BrowserProfile] row for every discovered profile not yet registered
-     * (matched by profile path). Existing rows, including their `enabled` flag, are
-     * left untouched so an operator can disable a profile and have it stay disabled.
+     * (matched by profile path). Existing rows keep their `enabled` flag so an operator
+     * can disable a profile and have it stay disabled. If the same flavor and profile name
+     * turns up at a new path, the existing row's `profilePath` and `placesDbPath` are
+     * updated in place (no new row).
      *
-     * @return the number of profiles newly registered
+     * @return the number of profiles newly registered (moved profiles are not counted)
      */
     @Transactional
     fun registerDiscoveredProfiles(): Int = registerProfiles(discoverProfiles())
@@ -119,10 +121,19 @@ class ChromeProfileService(
         for (d in discovered) {
             val path = d.profilePath.toAbsolutePath().toString()
             if (browserProfileRepository.existsByProfilePath(path)) continue
-            // Same profile reached via another path (symlink, changed home): uri is unique.
+            // Same flavor + profile name at a different path (profile folder moved, e.g. Snap -> Flatpak
+            // or a reinstall): the uri is unique, so repoint the existing row at the new location.
             val uri = "browserprofile:chrome:${d.flavor}:${d.profileName}"
-            if (browserProfileRepository.findByUri(uri) != null) {
-                log.warn("Chrome profile {} found at {} but already registered under another path; skipping", uri, path)
+            val existing = browserProfileRepository.findByUri(uri)
+            if (existing != null) {
+                val newPlacesDb = d.historyDbPath.toAbsolutePath().toString()
+                log.info(
+                    "Chrome profile {} moved from {} to {}; updating registered paths",
+                    uri, existing.profilePath, path
+                )
+                existing.profilePath = path
+                existing.placesDbPath = newPlacesDb
+                browserProfileRepository.save(existing)
                 continue
             }
             val flavorLabel = d.flavor.replaceFirstChar { it.uppercase() }
