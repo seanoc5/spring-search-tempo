@@ -4,6 +4,7 @@ import com.oconeco.spring_search_tempo.SpringSearchTempoApplication
 import com.oconeco.spring_search_tempo.base.config.BaseIT
 import com.zaxxer.hikari.HikariDataSource
 import org.assertj.core.api.Assertions.assertThat
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import java.sql.Connection
 import java.sql.DriverManager
+import java.time.Duration
 import javax.sql.DataSource
 
 /**
@@ -69,10 +71,17 @@ class JobExecutionAdvisoryLockListenerIT : BaseIT() {
         connA.close()
         openConnections.remove(connA)
 
-        // B can now acquire it — hard evidence A is gone.
-        assertThat(tryAcquireAdvisoryLock(connB, lockKey))
-            .`as`("B should see lock freed after A closed")
-            .isTrue()
+        // B can now acquire it — hard evidence A is gone. close() returns once
+        // the client socket is closed, but Postgres frees the session's advisory
+        // locks only when the backend process finishes exiting, so poll (issue #217).
+        await()
+            .pollInterval(Duration.ofMillis(20))
+            .atMost(Duration.ofSeconds(5))
+            .untilAsserted {
+                assertThat(tryAcquireAdvisoryLock(connB, lockKey))
+                    .`as`("B should see lock freed after A closed")
+                    .isTrue()
+            }
 
         // Clean up: release on B.
         releaseAdvisoryLock(connB, lockKey)
