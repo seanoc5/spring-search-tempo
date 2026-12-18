@@ -160,7 +160,7 @@ CREATE INDEX IF NOT EXISTS fs_file_embedding_hnsw_idx
     WITH (m = 16, ef_construction = 64)
     WHERE embedding IS NOT NULL;
 
--- Query-expansion vocabulary, issue #209: the table is created by JPA/Flyway (V19);
+-- Query-expansion vocabulary, issue #209: the table is created by JPA/Flyway (V20);
 -- the partial HNSW index serves the nearest-term lookup at query time.
 CREATE INDEX IF NOT EXISTS search_term_vocab_embedding_hnsw_idx
     ON search_term_vocab
