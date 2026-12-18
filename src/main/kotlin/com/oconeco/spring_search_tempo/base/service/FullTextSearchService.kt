@@ -182,7 +182,7 @@ class FullTextSearchServiceImpl(
     private fun queryPlan(sanitized: String, expansionTerms: List<String>): QueryPlan {
         // Only plain lowercase words may be OR'd in; anything else could change tsquery meaning.
         val safe = expansionTerms.filter { QueryExpansionServiceImpl.SAFE_TERM.matches(it) }.distinct()
-        if (safe.isEmpty()) return QueryPlan(sanitized, sanitized, null)
+        if (safe.isEmpty() || sanitized.contains('!')) return QueryPlan(sanitized, sanitized, null)
         val expansion = safe.joinToString(" | ")
         return QueryPlan("($sanitized) | $expansion", sanitized, expansion)
     }

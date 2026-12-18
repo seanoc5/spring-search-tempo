@@ -19,7 +19,8 @@ interface QueryExpansionService {
     /**
      * Find up to [k] vocabulary terms semantically closest to [query] (excluding words already in
      * it). Never throws for an unavailable embedding service or empty vocabulary: it returns an
-     * [ExpansionResult] with no terms and a human-readable [ExpansionResult.note].
+     * [ExpansionResult] with no terms and a human-readable [ExpansionResult.note]. Queries using
+     * NOT (`!`) are never expanded, so exclusions keep their meaning.
      *
      * @param k number of terms; null uses `app.search.expansion.k`; clamped to `1..max-k`
      */
@@ -73,6 +74,8 @@ class QueryExpansionServiceImpl(
     }
 
     override fun expand(query: String, k: Int?): ExpansionResult {
+        // `(original) | t1 | t2` would let expansion terms re-admit documents the user excluded with NOT.
+        if (query.contains('!')) return ExpansionResult(emptyList(), "Expansion is skipped for queries using NOT (!)")
         val text = query.replace(OPERATOR_CHARS, " ").trim()
         if (text.isBlank()) return ExpansionResult(emptyList(), "Nothing to expand")
         val limit = (k ?: defaultK).coerceIn(1, maxK)

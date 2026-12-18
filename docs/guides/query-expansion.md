@@ -19,6 +19,8 @@ embedding similarity. It is **off by default**; a request opts in with `expand=t
    `ts_rank(original) + weight * ts_rank(t1 | t2 ...)`, so documents with only expansion terms rank
    below documents with the original terms. Expansion terms are highlighted in snippets.
 
+Queries that use NOT (`!`) are never expanded, so exclusions keep their meaning.
+
 If the embedding service is down, or the vocabulary is empty, the search silently runs without
 expansion (the UI says why).
 

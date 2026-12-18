@@ -178,6 +178,19 @@ class QueryExpansionIT : BaseIT() {
     }
 
     @Test
+    fun `queries using NOT are never expanded so exclusions keep their meaning`() {
+        val (auto, car, _) = seed()
+        expansion.refreshVocabulary()
+
+        val ex = search.expandQuery("car & !banana")
+        assertThat(ex.terms).isEmpty()
+        assertThat(ex.note).contains("NOT")
+        // even if a caller passes terms anyway, the search ignores them for a NOT query
+        assertThat(uris(fileFilter("car & !banana", listOf("automobile")))).containsExactly(car.label)
+        assertThat(uris(fileFilter("car & !banana", listOf("automobile")))).doesNotContain(auto.label)
+    }
+
+    @Test
     fun `unsafe expansion terms are ignored instead of altering the tsquery`() {
         val (auto, car, fruit) = seed()
         val hits = uris(fileFilter("car", listOf("x' | banana", "!car", "automobile")))
