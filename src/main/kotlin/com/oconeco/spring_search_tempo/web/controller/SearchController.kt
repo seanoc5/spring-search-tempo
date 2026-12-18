@@ -6,6 +6,7 @@ import com.oconeco.spring_search_tempo.base.model.SearchFilterDTO
 import com.oconeco.spring_search_tempo.base.service.BookmarkQueryParser
 import com.oconeco.spring_search_tempo.base.service.ContentType
 import com.oconeco.spring_search_tempo.base.service.EntitySearchService
+import com.oconeco.spring_search_tempo.base.service.ExpansionResult
 import com.oconeco.spring_search_tempo.base.service.FullTextSearchService
 import com.oconeco.spring_search_tempo.base.service.SemanticSearchService
 import com.oconeco.spring_search_tempo.base.service.HybridSearchService
@@ -48,6 +49,7 @@ class SearchController(
         @RequestParam(required = false) entityTypes: List<String>?,
         @RequestParam(required = false) tags: List<String>?,
         @RequestParam(required = false) folder: String?,
+        @RequestParam(defaultValue = "false") expand: Boolean,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
         model: Model
@@ -120,6 +122,9 @@ class SearchController(
         model.addAttribute("selectedFromDate", fromDate?.toString() ?: "")
         model.addAttribute("selectedToDate", toDate?.toString() ?: "")
         model.addAttribute("selectedAuthor", author ?: "")
+        model.addAttribute("expand", expand)
+        model.addAttribute("expansionTerms", emptyList<String>())
+        model.addAttribute("expansionNote", null)
 
         // We can execute when the user supplied either free text or a facet filter
         // (a bare `tag:foo` query has no residual text but should still return results).
@@ -129,6 +134,14 @@ class SearchController(
         if (canExecute) {
             try {
                 val pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "rank"))
+                // Opt-in query expansion (issue #209): only for free-text queries.
+                val expansion = if (expand && hasFreeText) {
+                    searchService.expandQuery(parsed.residualQuery)
+                } else {
+                    ExpansionResult.NONE
+                }
+                model.addAttribute("expansionTerms", expansion.terms)
+                model.addAttribute("expansionNote", expansion.note)
                 val filter = SearchFilterDTO(
                     query = parsed.residualQuery,
                     contentTypes = contentTypes,
@@ -139,7 +152,8 @@ class SearchController(
                     author = author,
                     entityTypes = validEntityTypes,
                     tagFilters = combinedTags.ifEmpty { null },
-                    folderFilter = effectiveFolder?.takeIf { it.isNotBlank() }
+                    folderFilter = effectiveFolder?.takeIf { it.isNotBlank() },
+                    expansionTerms = expansion.terms
                 )
                 val results = searchService.searchWithFilters(filter, pageable)
 

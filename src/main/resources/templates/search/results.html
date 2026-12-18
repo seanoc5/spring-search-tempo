@@ -282,6 +282,15 @@
                             </div>
                         </div>
 
+                        <div class="form-check form-switch mt-3">
+                            <input class="form-check-input" type="checkbox" role="switch" id="expandToggle"
+                                   name="expand" value="true" th:checked="${expand}">
+                            <label class="form-check-label" for="expandToggle">
+                                Expand query with related terms
+                                <span class="text-muted small">(uses embeddings; adds a few nearby words at lower weight)</span>
+                            </label>
+                        </div>
+
                         <div class="mt-2 text-muted small">
                             <i class="bi bi-info-circle me-1"></i>
                             Syntax: <code>spring kotlin</code> (AND) | <code>spring | kotlin</code> (OR) | <code>spring &amp; !java</code> (NOT)
@@ -295,6 +304,16 @@
             <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
                 <i class="bi bi-exclamation-triangle me-2"></i>[[${error}]]
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+
+            <!-- Query expansion (issue #209): show which related terms were added -->
+            <div th:if="${expand and not #lists.isEmpty(expansionTerms)}" class="alert alert-info py-2" id="expansionTerms">
+                <i class="bi bi-diagram-3 me-1"></i>also searched:
+                <span th:each="t, st : ${expansionTerms}"><strong th:text="${t}">term</strong><span th:unless="${st.last}">, </span></span>
+            </div>
+            <div th:if="${expand and #lists.isEmpty(expansionTerms) and expansionNote != null and not #strings.isEmpty(query)}"
+                 class="alert alert-secondary py-2" id="expansionNote">
+                <i class="bi bi-diagram-3 me-1"></i>Query expansion added nothing: <span th:text="${expansionNote}">reason</span>
             </div>
 
             <!-- Results -->
@@ -376,7 +395,7 @@
                 <!-- Pagination (preserves all filter parameters) -->
                 <div th:if="${results.totalPages > 1}" class="d-flex justify-content-between align-items-center">
                     <a th:if="${results.hasPrevious()}"
-                       th:href="@{/search(q=${query}, types=${selectedTypes}, sentiment=${selectedSentiment}, category=${selectedCategory}, tags=${selectedTagFilters}, folder=${selectedFolderFilter}, page=${results.number - 1}, size=${results.size})}"
+                       th:href="@{/search(q=${query}, types=${selectedTypes}, sentiment=${selectedSentiment}, category=${selectedCategory}, tags=${selectedTagFilters}, folder=${selectedFolderFilter}, expand=${expand}, page=${results.number - 1}, size=${results.size})}"
                        class="btn btn-outline-secondary">
                         <i class="bi bi-chevron-left me-1"></i>Previous
                     </a>
@@ -385,7 +404,7 @@
                         Page [[${results.number + 1}]] of [[${results.totalPages}]]
                     </span>
                     <a th:if="${results.hasNext()}"
-                       th:href="@{/search(q=${query}, types=${selectedTypes}, sentiment=${selectedSentiment}, category=${selectedCategory}, tags=${selectedTagFilters}, folder=${selectedFolderFilter}, page=${results.number + 1}, size=${results.size})}"
+                       th:href="@{/search(q=${query}, types=${selectedTypes}, sentiment=${selectedSentiment}, category=${selectedCategory}, tags=${selectedTagFilters}, folder=${selectedFolderFilter}, expand=${expand}, page=${results.number + 1}, size=${results.size})}"
                        class="btn btn-outline-secondary">
                         Next<i class="bi bi-chevron-right ms-1"></i>
                     </a>

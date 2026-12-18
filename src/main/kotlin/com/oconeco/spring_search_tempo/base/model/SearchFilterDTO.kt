@@ -66,7 +66,13 @@ data class SearchFilterDTO(
      * contains the given substring (case-insensitive). Parsed server-side
      * from `folder:bar` tokens in the raw query string.
      */
-    val folderFilter: String? = null
+    val folderFilter: String? = null,
+
+    /**
+     * Opt-in query expansion (issue #209): vocabulary terms to OR into the query at a lower rank
+     * weight. Empty (default) means plain search. Obtain via `FullTextSearchService.expandQuery`.
+     */
+    val expansionTerms: List<String> = emptyList()
 ) {
     /**
      * Check if file results should be included.

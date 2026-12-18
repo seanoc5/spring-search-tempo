@@ -367,7 +367,7 @@ dependencies {
 
 ### Future Enhancements (Phase 3.5)
 - [x] Document-level embeddings (aggregate chunk embeddings): `fs_file.embedding`, L2-normalized mean pooling, follow-on step `fileEmbeddingAggregationStep` in `embeddingProcessingJob`; REST `GET /api/search/semantic/files?q=` and `/semantic/similar-files/{id}` (issue #168; UI page changes still to do)
-- [ ] Query expansion using embeddings
+- [x] Query expansion using embeddings (opt-in `expand=true`; vocabulary table `search_term_vocab` built by `searchVocabularyStep` in `embeddingProcessingJob`; see [guide](guides/query-expansion.md), issue #209)
 - [ ] Cross-encoder reranking for precision
 - [ ] Personalized search based on user history
 

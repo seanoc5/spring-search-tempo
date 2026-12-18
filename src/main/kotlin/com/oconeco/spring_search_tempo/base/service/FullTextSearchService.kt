@@ -32,6 +32,18 @@ interface FullTextSearchService {
     fun searchAll(query: String, pageable: Pageable): Page<SearchResult>
 
     /**
+     * Like [searchAll], but also matches [expansionTerms] (from [expandQuery]) at a lower rank
+     * weight. An empty list behaves exactly like the two-argument overload.
+     */
+    fun searchAll(query: String, pageable: Pageable, expansionTerms: List<String>): Page<SearchResult>
+
+    /**
+     * Opt-in query expansion (issue #209): the vocabulary terms nearest to [query] in embedding
+     * space. Pass the result's terms to [searchAll] / `SearchFilterDTO.expansionTerms`.
+     */
+    fun expandQuery(query: String, k: Int? = null): ExpansionResult
+
+    /**
      * Search only in fs_file table.
      *
      * @param query Search query
@@ -121,7 +133,9 @@ data class ChunkSearchResult(
 @Transactional(readOnly = true)
 class FullTextSearchServiceImpl(
     private val entityManager: EntityManager,
-    @Value("\${app.search.snippet-max-words:35}") private val snippetMaxWords: Int
+    @Value("\${app.search.snippet-max-words:35}") private val snippetMaxWords: Int,
+    private val expansionService: QueryExpansionService,
+    @Value("\${app.search.expansion.weight:0.3}") private val expansionWeight: Double
 ) : FullTextSearchService {
 
     companion object {
@@ -147,8 +161,51 @@ class FullTextSearchServiceImpl(
             return "StartSel=<mark>, StopSel=</mark>, MaxWords=$maxWords, MinWords=$minWords, MaxFragments=2, FragmentDelimiter=\" ... \""
         }
 
-    override fun searchAll(query: String, pageable: Pageable): Page<SearchResult> {
-        val sanitizedQuery = sanitizeQuery(query)
+    override fun expandQuery(query: String, k: Int?): ExpansionResult = expansionService.expand(query, k)
+
+    /**
+     * The tsquery strings for one search. Without expansion all three are the sanitized query.
+     * With expansion, [match] is `(original) | t1 | t2 ...` (used for matching and highlighting) and
+     * ranking is `ts_rank(original) + weight * ts_rank(t1 | t2 ...)`, so a document that only
+     * contains expansion terms ranks below one that contains the original terms.
+     */
+    private class QueryPlan(val match: String, val original: String, val expansion: String?) {
+        val expanded: Boolean get() = expansion != null
+    }
+
+    private fun queryPlan(sanitized: String, expansionTerms: List<String>): QueryPlan {
+        // Only plain lowercase words may be OR'd in; anything else could change tsquery meaning.
+        val safe = expansionTerms.filter { QueryExpansionServiceImpl.SAFE_TERM.matches(it) }.distinct()
+        if (safe.isEmpty()) return QueryPlan(sanitized, sanitized, null)
+        val expansion = safe.joinToString(" | ")
+        return QueryPlan("($sanitized) | $expansion", sanitized, expansion)
+    }
+
+    /** SQL rank expression for the tsvector column [vec]; binds via [bindQuery] on the results query. */
+    private fun rankSql(vec: String, expanded: Boolean): String =
+        if (!expanded) {
+            "ts_rank($vec, to_tsquery('english', :query))"
+        } else {
+            "(ts_rank($vec, to_tsquery('english', :origQuery)) + " +
+                "CAST(:expWeight AS real) * ts_rank($vec, to_tsquery('english', :expQuery)))::real"
+        }
+
+    /** Bind the query parameters for a results query built with [rankSql]. */
+    private fun bindQuery(q: jakarta.persistence.Query, plan: QueryPlan) {
+        q.setParameter("query", plan.match)
+        if (plan.expanded) {
+            q.setParameter("origQuery", plan.original)
+            q.setParameter("expQuery", plan.expansion)
+            q.setParameter("expWeight", expansionWeight)
+        }
+    }
+
+    override fun searchAll(query: String, pageable: Pageable): Page<SearchResult> =
+        searchAll(query, pageable, emptyList())
+
+    override fun searchAll(query: String, pageable: Pageable, expansionTerms: List<String>): Page<SearchResult> {
+        val plan = queryPlan(sanitizeQuery(query), expansionTerms)
+        val sanitizedQuery = plan.match
 
         log.debug("Searching all content for: {} (sanitized: {})", query, sanitizedQuery)
 
@@ -163,7 +220,7 @@ class FullTextSearchServiceImpl(
                 ts_headline('english', COALESCE(f.body_text, f.label),
                            to_tsquery('english', :query),
                            '$headlineOptions') as snippet,
-                ts_rank(f.fts_vector, to_tsquery('english', :query)) as rank
+                ${rankSql("f.fts_vector", plan.expanded)} as rank
             FROM fs_file f
             WHERE f.fts_vector @@ to_tsquery('english', :query)
 
@@ -178,7 +235,7 @@ class FullTextSearchServiceImpl(
                 ts_headline('english', COALESCE(odi.body_text, odi.item_name),
                            to_tsquery('english', :query),
                            '$headlineOptions') as snippet,
-                ts_rank(odi.fts_vector, to_tsquery('english', :query)) as rank
+                ${rankSql("odi.fts_vector", plan.expanded)} as rank
             FROM one_drive_item odi
             WHERE odi.fts_vector @@ to_tsquery('english', :query)
               AND odi.is_deleted = false
@@ -194,7 +251,7 @@ class FullTextSearchServiceImpl(
                 ts_headline('english', COALESCE(c.text, ''),
                            to_tsquery('english', :query),
                            '$headlineOptions') as snippet,
-                ts_rank(c.fts_vector, to_tsquery('english', :query)) as rank
+                ${rankSql("c.fts_vector", plan.expanded)} as rank
             FROM content_chunks c
             LEFT JOIN fs_file f ON c.concept_id = f.id
             WHERE c.fts_vector @@ to_tsquery('english', :query)
@@ -214,11 +271,11 @@ class FullTextSearchServiceImpl(
         """.trimIndent()
 
         try {
-            val results = entityManager.createNativeQuery(sql)
-                .setParameter("query", sanitizedQuery)
+            val resultsQuery = entityManager.createNativeQuery(sql)
                 .setParameter("limit", pageable.pageSize)
                 .setParameter("offset", pageable.offset)
-                .resultList
+            bindQuery(resultsQuery, plan)
+            val results = resultsQuery.resultList
                 .map { row ->
                     val cols = row as Array<*>
                     SearchResult(
@@ -424,7 +481,8 @@ class FullTextSearchServiceImpl(
         // A bookmark-only search with tag/folder facets can run without any free-text query.
         // For every other source, an empty query means there's nothing to rank against.
         val hasFreeText = filter.query.isNotBlank()
-        val sanitizedQuery = if (hasFreeText) sanitizeQuery(filter.query) else null
+        val plan = if (hasFreeText) queryPlan(sanitizeQuery(filter.query), filter.expansionTerms) else null
+        val expanded = plan?.expanded == true
 
         log.debug(
             "Searching with filters: types={}, sentiment={}, category={}, fromDate={}, toDate={}, author={}, tags={}, folder={}",
@@ -437,19 +495,19 @@ class FullTextSearchServiceImpl(
         // Build UNION query based on selected content types.
         // Non-bookmark sources require a free-text query — skip them when only facet filters were given.
         if (hasFreeText && filter.includeFiles()) {
-            sqlParts.add(buildFileSearchSql(filter))
+            sqlParts.add(buildFileSearchSql(filter, expanded))
         }
         if (hasFreeText && filter.includeEmails()) {
-            sqlParts.add(buildEmailSearchSql(filter))
+            sqlParts.add(buildEmailSearchSql(filter, expanded))
         }
         if (hasFreeText && filter.includeOneDrive()) {
-            sqlParts.add(buildOneDriveSearchSql(filter))
+            sqlParts.add(buildOneDriveSearchSql(filter, expanded))
         }
         if (hasFreeText && filter.includeChunks()) {
-            sqlParts.add(buildChunkSearchSql(filter))
+            sqlParts.add(buildChunkSearchSql(filter, expanded))
         }
         if (filter.includeBookmarks()) {
-            sqlParts.add(buildBookmarkSearchSql(filter, hasFreeText))
+            sqlParts.add(buildBookmarkSearchSql(filter, hasFreeText, expanded))
         }
 
         if (sqlParts.isEmpty()) {
@@ -493,9 +551,9 @@ class FullTextSearchServiceImpl(
 
             val countQuery = entityManager.createNativeQuery(countSql)
 
-            if (sanitizedQuery != null) {
-                resultsQuery.setParameter("query", sanitizedQuery)
-                countQuery.setParameter("query", sanitizedQuery)
+            if (plan != null) {
+                bindQuery(resultsQuery, plan)
+                countQuery.setParameter("query", plan.match)
             }
 
             // Set optional filter parameters
@@ -558,7 +616,7 @@ class FullTextSearchServiceImpl(
         }
     }
 
-    private fun buildFileSearchSql(filter: SearchFilterDTO): String {
+    private fun buildFileSearchSql(filter: SearchFilterDTO, expanded: Boolean): String {
         val conditions = mutableListOf<String>()
         if (filter.fromDate != null) conditions.add("f.last_modified >= CAST(:fromDate AS DATE)")
         if (filter.toDate != null) conditions.add("f.last_modified <= CAST(:toDate AS DATE)")
@@ -574,7 +632,7 @@ class FullTextSearchServiceImpl(
                 ts_headline('english', COALESCE(f.body_text, f.label),
                            to_tsquery('english', :query),
                            '$headlineOptions') as snippet,
-                ts_rank(f.fts_vector, to_tsquery('english', :query)) as rank,
+                ${rankSql("f.fts_vector", expanded)} as rank,
                 NULL::text as sentiment,
                 NULL::double precision as sentiment_score,
                 NULL::text as named_entities
@@ -593,7 +651,7 @@ class FullTextSearchServiceImpl(
         return "SELECT 1 FROM fs_file WHERE fts_vector @@ to_tsquery('english', :query)$extraConditions"
     }
 
-    private fun buildEmailSearchSql(filter: SearchFilterDTO): String {
+    private fun buildEmailSearchSql(filter: SearchFilterDTO, expanded: Boolean): String {
         val conditions = mutableListOf<String>()
         if (filter.emailCategory != null) conditions.add("e.category = :category")
         if (filter.fromDate != null) conditions.add("e.received_at >= CAST(:fromDate AS DATE)")
@@ -610,7 +668,7 @@ class FullTextSearchServiceImpl(
                 ts_headline('english', COALESCE(e.body_text, e.subject),
                            to_tsquery('english', :query),
                            '$headlineOptions') as snippet,
-                ts_rank(e.fts_vector, to_tsquery('english', :query)) as rank,
+                ${rankSql("e.fts_vector", expanded)} as rank,
                 NULL::text as sentiment,
                 NULL::double precision as sentiment_score,
                 NULL::text as named_entities
@@ -630,7 +688,7 @@ class FullTextSearchServiceImpl(
         return "SELECT 1 FROM email_message WHERE fts_vector @@ to_tsquery('english', :query)$extraConditions"
     }
 
-    private fun buildOneDriveSearchSql(filter: SearchFilterDTO): String {
+    private fun buildOneDriveSearchSql(filter: SearchFilterDTO, expanded: Boolean): String {
         val conditions = mutableListOf<String>()
         if (filter.fromDate != null) conditions.add("odi.last_modified_date_time >= CAST(:fromDate AS DATE)")
         if (filter.toDate != null) conditions.add("odi.last_modified_date_time <= CAST(:toDate AS DATE)")
@@ -646,7 +704,7 @@ class FullTextSearchServiceImpl(
                 ts_headline('english', COALESCE(odi.body_text, odi.item_name),
                            to_tsquery('english', :query),
                            '$headlineOptions') as snippet,
-                ts_rank(odi.fts_vector, to_tsquery('english', :query)) as rank,
+                ${rankSql("odi.fts_vector", expanded)} as rank,
                 NULL::text as sentiment,
                 NULL::double precision as sentiment_score,
                 NULL::text as named_entities
@@ -666,7 +724,7 @@ class FullTextSearchServiceImpl(
         return "SELECT 1 FROM one_drive_item WHERE fts_vector @@ to_tsquery('english', :query) AND is_deleted = false$extraConditions"
     }
 
-    private fun buildChunkSearchSql(filter: SearchFilterDTO): String {
+    private fun buildChunkSearchSql(filter: SearchFilterDTO, expanded: Boolean): String {
         val validSentiment = validateSentiment(filter.sentiment)
         val conditions = mutableListOf<String>()
         if (validSentiment != null) conditions.add("c.sentiment = :sentiment")
@@ -685,7 +743,7 @@ class FullTextSearchServiceImpl(
                 ts_headline('english', COALESCE(c.text, ''),
                            to_tsquery('english', :query),
                            '$headlineOptions') as snippet,
-                ts_rank(c.fts_vector, to_tsquery('english', :query)) as rank,
+                ${rankSql("c.fts_vector", expanded)} as rank,
                 c.sentiment,
                 c.sentiment_score,
                 c.named_entities
@@ -709,12 +767,12 @@ class FullTextSearchServiceImpl(
         return "SELECT 1 FROM content_chunks WHERE fts_vector @@ to_tsquery('english', :query)$extraConditions"
     }
 
-    private fun buildBookmarkSearchSql(filter: SearchFilterDTO, hasFreeText: Boolean): String {
+    private fun buildBookmarkSearchSql(filter: SearchFilterDTO, hasFreeText: Boolean, expanded: Boolean): String {
         val conditions = bookmarkConditions(filter, hasFreeText, alias = "b")
         val whereClause = if (conditions.isNotEmpty()) "WHERE ${conditions.joinToString(" AND ")}" else ""
 
         val rankExpr = if (hasFreeText) {
-            "ts_rank(b.fts_vector, to_tsquery('english', :query))"
+            rankSql("b.fts_vector", expanded)
         } else {
             // No free text: rank by frecency so popular bookmarks bubble up. Cast to real to
             // keep the UNION row type stable with the other branches.
